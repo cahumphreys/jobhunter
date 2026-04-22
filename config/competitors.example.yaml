@@ -1,0 +1,30 @@
+# Competitor seed list for discovery Strategy G (vertical mining).
+# Maps verticals to known companies and their ATS slugs. The discovery
+# pipeline walks these, finds their "we're like X but…" neighbors, and
+# auto-proposes new slugs to probe. Free — no SERP calls needed.
+#
+# Copy to config/competitors.yaml and tune for your target verticals.
+
+verticals:
+  fintech_payments:
+    - {name: "Stripe",   slug: "stripe",   platform: "greenhouse"}
+    - {name: "Adyen",    slug: "adyen",    platform: "greenhouse"}
+    - {name: "Marqeta",  slug: "marqeta",  platform: "greenhouse"}
+    - {name: "Affirm",   slug: "affirm",   platform: "greenhouse"}
+
+  fintech_banking:
+    - {name: "Mercury",  slug: "mercury",  platform: "greenhouse"}
+    - {name: "Brex",     slug: "brex",     platform: "greenhouse"}
+    - {name: "Ramp",     slug: "ramp",     platform: "ashby"}
+    - {name: "Plaid",    slug: "plaid",    platform: "ashby"}
+
+  ai_infra:
+    - {name: "OpenAI",      slug: "openai",      platform: "ashby"}
+    - {name: "Anthropic",   slug: "anthropic",   platform: "greenhouse"}
+    - {name: "Databricks",  slug: "databricks",  platform: "greenhouse"}
+    - {name: "Scale AI",    slug: "scaleai",     platform: "greenhouse"}
+
+  devtools:
+    - {name: "GitLab",      slug: "gitlab",      platform: "greenhouse"}
+    - {name: "Linear",      slug: "linear",      platform: "ashby"}
+    - {name: "Vercel",      slug: "vercel",      platform: "greenhouse"}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Reports{% endblock %}
+{% block page_title %}Reports{% endblock %}
+
+{% block content %}
+<div class="reports-layout">
+    <div class="reports-sidebar card">
+        <h3>Weekly Reports</h3>
+        <ul class="report-list">
+            {% for r in report_files %}
+            <li>
+                <a href="/reports/{{ r.path }}" target="_blank" class="report-link {% if loop.first %}active{% endif %}">
+                    {{ r.date }}
+                    {% if loop.first %}<span class="badge-latest">Latest</span>{% endif %}
+                </a>
+            </li>
+            {% endfor %}
+            {% if not report_files %}
+            <li class="report-empty">No reports generated yet. Run with --weekly-report.</li>
+            {% endif %}
+        </ul>
+
+        <h3>Salary Insights</h3>
+        <div class="salary-summary">
+            <div class="salary-row">
+                <span>Jobs with salary</span>
+                <span class="num">{{ salary_stats.with_salary }} / {{ salary_stats.total_jobs }}</span>
+            </div>
+            {% if salary_stats.with_salary %}
+            <div class="salary-row">
+                <span>Average range</span>
+                <span class="num salary-green">${{ "{:,}".format(salary_stats.avg_min) }} &ndash; ${{ "{:,}".format(salary_stats.avg_max) }}</span>
+            </div>
+            {% endif %}
+            <div class="salary-tiers">
+                <h4>By Score Tier</h4>
+                {% for tier, data in salary_stats.by_score_tier.items() %}
+                {% if data.count %}
+                <div class="salary-row">
+                    <span>Score {{ tier }}</span>
+                    <span class="num">{{ data.count }} jobs &mdash; ${{ "{:,}".format(data.avg_min) }}&ndash;${{ "{:,}".format(data.avg_max) }}</span>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="salary-chart-wrap">
+            <canvas id="salaryChart"></canvas>
+        </div>
+    </div>
+
+    <div class="report-viewer card">
+        <h3>Latest Weekly Report</h3>
+        {% if latest_html %}
+        <div class="report-embed">
+            <iframe id="reportFrame" srcdoc="{{ latest_html|e }}" sandbox="allow-same-origin"></iframe>
+        </div>
+        {% else %}
+        <div class="report-empty-state">
+            <p>No weekly reports yet.</p>
+            <p>Run <code>python -m src.main --weekly-report</code> to generate one.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const salaryStats = {{ salary_stats | tojson }};
+    if (salaryStats.with_salary > 0) {
+        const tiers = salaryStats.by_score_tier;
+        const labels = Object.keys(tiers);
+        const mins = labels.map(l => tiers[l].avg_min / 1000);
+        const maxs = labels.map(l => tiers[l].avg_max / 1000);
+
+        new Chart(document.getElementById('salaryChart'), {
+            type: 'bar',
+            data: {
+                labels: labels.map(l => 'Score ' + l),
+                datasets: [
+                    { label: 'Avg Min ($K)', data: mins, backgroundColor: '#4f6df5' },
+                    { label: 'Avg Max ($K)', data: maxs, backgroundColor: '#22c55e' },
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

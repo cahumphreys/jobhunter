@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Tracker{% endblock %}
+{% block page_title %}Application Tracker{% endblock %}
+
+{% block content %}
+<div class="tracker-stats">
+    {% for status, count in counts.items() %}
+    <div class="tracker-stat">
+        <span class="status-badge status-{{ status }}">{{ status }}</span>
+        <span class="tracker-stat-count">{{ count }}</span>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- ── Desktop Kanban ── -->
+<div class="kanban-board desktop-only">
+    {% for status in ['saved', 'applied', 'interviewing', 'offered', 'rejected'] %}
+    <div class="kanban-column" data-status="{{ status }}">
+        <div class="kanban-header kanban-header-{{ status }}">
+            <h3>{{ status|capitalize }}</h3>
+            <span class="kanban-count">{{ groups[status]|length }}</span>
+        </div>
+        <div class="kanban-cards" data-status="{{ status }}"
+             ondragover="event.preventDefault(); this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="handleDrop(event, '{{ status }}')">
+            {% for job in groups[status] %}
+            <div class="kanban-card" draggable="true"
+                 data-job-id="{{ job.job_id }}"
+                 ondragstart="handleDragStart(event)">
+                <div class="kanban-card-score">
+                    <span class="score-badge score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
+                </div>
+                <div class="kanban-card-title" onclick="openJobDetail('{{ job.job_id }}')">{{ job.title }}</div>
+                <div class="kanban-card-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a></div>
+                <div class="kanban-card-meta">
+                    <span>{{ job.location[:30] }}</span>
+                    {% if job.salary_max %}
+                    <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
+                    {% endif %}
+                </div>
+                {% if job.url %}
+                <a href="{{ job.url }}" target="_blank" class="kanban-card-link">Open Listing &rarr;</a>
+                {% endif %}
+                {% if job.may_be_expired %}
+                <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if not groups[status] %}
+            <div class="kanban-empty">Drag jobs here</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- ── Mobile Accordion Tracker ── -->
+<div class="mobile-tracker mobile-only">
+    {% for status in ['saved', 'applied', 'interviewing', 'offered', 'rejected'] %}
+    <div class="mobile-tracker-section">
+        <button class="mobile-tracker-header kanban-header-{{ status }}" onclick="toggleTrackerSection(this)">
+            <span class="mobile-tracker-title">
+                <h3>{{ status|capitalize }}</h3>
+                <span class="kanban-count">{{ groups[status]|length }}</span>
+            </span>
+            <span class="mobile-tracker-chevron">&#9660;</span>
+        </button>
+        <div class="mobile-tracker-cards" style="display:none">
+            {% for job in groups[status] %}
+            <div class="mobile-job-card" onclick="openJobDetail('{{ job.job_id }}')">
+                <div class="mjc-top">
+                    <span class="mjc-score score-circle score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
+                    <span class="mjc-title">{{ job.title }}</span>
+                </div>
+                <div class="mjc-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a> - {{ job.location[:30] }}</div>
+                <div class="mjc-bottom">
+                    {% if job.salary_max %}
+                    <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
+                    {% else %}
+                    <span class="mjc-no-salary">Not listed</span>
+                    {% endif %}
+                    {% if job.url %}
+                    <a href="{{ job.url }}" target="_blank" class="kanban-card-link" onclick="event.stopPropagation()">Open &rarr;</a>
+                    {% endif %}
+                </div>
+                {% if job.may_be_expired %}
+                <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if not groups[status] %}
+            <div class="kanban-empty">No jobs in this stage</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Job Detail Modal -->
+<div class="modal-overlay" id="jobModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <button class="modal-close" id="modalClose">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    initModal();
+    // Auto-expand first non-empty section on mobile
+    var sections = document.querySelectorAll('.mobile-tracker-section');
+    for (var i = 0; i < sections.length; i++) {
+        var cards = sections[i].querySelector('.mobile-tracker-cards');
+        if (cards && cards.children.length > 0 && !cards.querySelector('.kanban-empty')) {
+            cards.style.display = 'block';
+            sections[i].querySelector('.mobile-tracker-chevron').style.transform = 'rotate(0deg)';
+            break;
+        }
+    }
+});
+
+function toggleTrackerSection(btn) {
+    var cards = btn.nextElementSibling;
+    var chevron = btn.querySelector('.mobile-tracker-chevron');
+    if (cards.style.display === 'none') {
+        cards.style.display = 'block';
+        chevron.style.transform = 'rotate(0deg)';
+    } else {
+        cards.style.display = 'none';
+        chevron.style.transform = 'rotate(-90deg)';
+    }
+}
+</script>
+{% endblock %}

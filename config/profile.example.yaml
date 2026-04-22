@@ -1,0 +1,397 @@
+# JobHunter profile — target titles, scoring rules, and your experience.
+#
+# Copy this file to config/profile.yaml and edit it for your own search.
+# The app reads config/profile.yaml; this .example file is the template.
+#
+# Sections drive different scoring passes:
+#   target_titles, keywords      → Pass 1/1.5 title/desc tiering
+#   location                     → location_score_adjustment (+15 tier_1, +8 tier_2, -40 tier_3)
+#   filters.exclude_titles       → Pass 0 instant-reject
+#   role_fit                     → Pass 1 title signals
+#   domain                       → tiered domain fit (Pass 1/1.5)
+#   transformation_signals       → stackable bonus
+#   blocked_companies            → Pass 0 block
+#   salary.min_annual            → Pass 2 filter
+#   search_queries               → SerpAPI rotation queue (2/day)
+#   experience_profile           → drives gap-fit module (src/gap_fit.py)
+#
+# The example below is calibrated for a Finance Operations Manager search.
+# Swap in your own domain — the structure works for any role type where
+# you can enumerate keywords, tiers, and signals.
+
+# ── WHAT YOU'RE LOOKING FOR ──
+target_titles:
+  - "Finance Operations Manager"
+  - "Senior Finance Operations Manager"
+  - "Director of Finance Operations"
+  - "Finance Transformation Manager"
+  - "Senior Manager, Procure-to-Pay"
+  - "Director, Shared Services"
+  - "Manager, Global Business Services"
+  - "Finance PMO Manager"
+  - "Program Manager, Finance Systems"
+
+keywords:
+  high_weight:       # +3 each
+    - "Finance Operations"
+    - "Procure-to-Pay"
+    - "Source-to-Pay"
+    - "Shared Services"
+    - "Finance Transformation"
+    - "Accounts Payable"
+  medium_weight:     # +2 each
+    - "NetSuite"
+    - "Coupa"
+    - "process optimization"
+    - "automation"
+    - "PMO"
+    - "SOX"
+    - "T&E"
+  low_weight:        # +1 each
+    - "Oracle"
+    - "Workday"
+    - "Tableau"
+
+# ── LOCATION PREFERENCES ──
+location:
+  primary: "San Francisco, CA"
+
+  tier_1_preferred:           # +15 points — ideal locations
+    - "San Francisco"
+    - "South San Francisco"
+    - "SF"
+    - "Bay Area"
+    - "San Mateo"
+    - "Palo Alto"
+    - "Remote"
+    - "Hybrid"
+
+  tier_2_would_relocate:      # +8 points — strong upside, would consider
+    - "New York"
+    - "Seattle"
+    - "London"
+    - "Toronto"
+    - "Dublin"
+    - "Amsterdam"
+
+  tier_3_excluded:            # -40 points — will not relocate here
+    - "India"
+    - "Philippines"
+    - "China"
+    # Add countries/cities outside your willingness-to-relocate range.
+
+# ── HARD FILTERS (Pass 0) ──
+filters:
+  exclude_titles:
+    - "Intern"
+    - "Entry Level"
+    - "Junior"
+    - "VP"
+    - "Vice President"
+    - "Chief"
+    - "Engineer"
+    - "Developer"
+    - "Data Scientist"
+    - "SRE"
+    - "DevOps"
+  min_seniority: "Manager"
+
+# ── ROLE FIT (Pass 1) ──
+role_fit:
+  target_role_types:
+    - "People Manager"
+    - "Program/Project Manager"
+    - "Process Owner/Manager"
+    - "Strategy/Transformation Lead"
+
+  negative_title_keywords:
+    hard_exclude:   # -30
+      - "Engineer"
+      - "Developer"
+      - "Architect"
+      - "Software"
+      - "Backend"
+      - "Frontend"
+      - "Full Stack"
+      - "Machine Learning"
+    soft_exclude:   # -20
+      - "Coordinator"
+      - "Bookkeeper"
+      - "Clerk"
+      - "Staff Accountant"
+
+  positive_title_keywords:   # +10 each
+    - "Manager"
+    - "Senior Manager"
+    - "Director"
+    - "Head of"
+    - "Program Manager"
+    - "Lead"
+
+  positive_description_keywords:  # +5 each, max 15
+    - "direct reports"
+    - "manage a team"
+    - "lead the team"
+    - "build a team"
+    - "process improvement"
+    - "program management"
+    - "stakeholder management"
+    - "cross-functional"
+    - "transformation"
+    - "operating model"
+    - "PMO"
+
+# ── TIERED DOMAIN FIT ──
+# Scoring: tier1 +25 (+30 with AP bonus), tier2 +22, tier3 +8,
+#          tier4 -25, tier5 -40. Customize to your discipline.
+domain:
+  tier1_p2p:         # +25 (+5 bonus for AP)
+    title_signals:
+      - "Procure to Pay"
+      - "P2P"
+      - "Source to Pay"
+      - "S2P"
+      - "Procurement"
+      - "Accounts Payable"
+      - "AP Operations"
+      - "Finance Operations"
+      - "Financial Operations"
+    description_signals:
+      - "procure-to-pay"
+      - "source-to-pay"
+      - "purchase order"
+      - "invoice processing"
+      - "vendor onboarding"
+      - "three-way match"
+      - "payment processing"
+      - "AP accruals"
+      - "Coupa"
+      - "Tipalti"
+    ap_bonus_signals:  # +5 more
+      - "Accounts Payable"
+      - "AP Operations"
+      - "invoice automation"
+      - "AP close"
+
+  tier1b_te:         # +22 — Travel & Expense
+    title_signals:
+      - "Travel and Expense"
+      - "T&E"
+      - "Expense Management"
+    description_signals:
+      - "T&E policy"
+      - "expense report"
+      - "corporate card"
+      - "Concur"
+      - "Navan"
+      - "Brex"
+
+  tier1c_o2c:        # +20 — Order-to-Cash
+    title_signals:
+      - "Order to Cash"
+      - "O2C"
+      - "Accounts Receivable"
+      - "Billing Manager"
+      - "Collections Manager"
+    description_signals:
+      - "order-to-cash"
+      - "accounts receivable"
+      - "collections"
+      - "billing operations"
+      - "AR aging"
+
+  tier1d_payroll:    # +18
+    title_signals:
+      - "Payroll Manager"
+      - "Payroll Operations"
+    description_signals:
+      - "payroll processing"
+      - "payroll compliance"
+      - "Workday payroll"
+
+  tier2_transformation:  # +22
+    title_signals:
+      - "Finance Transformation"
+      - "Financial Transformation"
+      - "Finance PMO"
+      - "Finance Systems"
+      - "GBS"
+      - "Global Business Services"
+      - "Global Capability Center"
+      - "GCC"
+      - "Shared Services"
+    description_signals:
+      - "finance transformation"
+      - "operating model"
+      - "ERP implementation"
+      - "ERP migration"
+      - "process automation"
+      - "center of excellence"
+      - "shared services"
+
+  tier3_general_finance:  # +8 (adjacent)
+    title_signals:
+      - "Finance Manager"
+      - "Financial Manager"
+      - "FP&A"
+      - "Controller"
+      - "Accounting Manager"
+      - "Internal Audit"
+      - "Treasury"
+    description_signals:
+      - "month-end close"
+      - "financial reporting"
+      - "general ledger"
+      - "GAAP"
+      - "reconciliation"
+      - "revenue recognition"
+
+  tier4_adjacent:    # -25 (wrong scope, similar-sounding)
+    title_signals:
+      - "Sales Operations"
+      - "Marketing Operations"
+      - "RevOps"
+      - "HR Operations"
+      - "People Operations"
+      - "IT Manager"
+      - "Customer Success"
+      - "Supply Chain"
+
+  tier5_non_finance:   # -40 (wrong function)
+    title_signals:
+      - "Marketing Manager"
+      - "Product Manager"
+      - "Sales Manager"
+      - "Recruiting Manager"
+      - "Design Manager"
+      - "Engineering Manager"
+      - "Growth Manager"
+    description_signals:
+      - "marketing campaign"
+      - "lead generation"
+      - "product roadmap"
+      - "sales pipeline"
+      - "quota"
+      - "recruiting pipeline"
+
+# ── TRANSFORMATION & AI BONUS ──
+# Max: +20 (AI max +12, process max +8)
+transformation_signals:
+  ai_automation:        # +3 each, max +12
+    - "artificial intelligence"
+    - "intelligent automation"
+    - "robotic process automation"
+    - "RPA"
+    - "AI-first"
+    - "UIPath"
+    - "Automation Anywhere"
+  process_transformation:  # +2 each, max +8
+    - "process improvement"
+    - "process optimization"
+    - "process redesign"
+    - "change management"
+    - "continuous improvement"
+    - "standardization"
+    - "lean"
+    - "six sigma"
+
+# ── COMPANIES YOU WON'T APPLY TO ──
+blocked_companies: []
+# Example:
+#   - name: "Example Corp"
+#     reason: "Ethical concerns"
+
+# ── SALARY FLOOR (Pass 2 filter) ──
+salary:
+  min_annual: 150000
+
+# ── SERPAPI QUERIES ──
+# Rotated 2/day (~60/month) to stay within free-tier budgets.
+search_queries:
+  - "Finance Operations Manager San Francisco"
+  - "Finance Transformation Manager Bay Area remote"
+  - "Procure to Pay Senior Manager tech"
+  - "Shared Services Manager Finance"
+  - "AP Operations Senior Manager"
+  - "Global Business Services Manager"
+  - "Finance PMO Manager"
+  # Add 10-30 queries that together cover your target role universe.
+
+# ══════════════════════════════════════════════════════════════════
+# YOUR EXPERIENCE PROFILE (drives gap-fit scoring — src/gap_fit.py)
+# ══════════════════════════════════════════════════════════════════
+# This block replaces what used to be hardcoded in Python. Edit freely.
+experience_profile:
+  years_experience: 10
+
+  # highest level you've held — used for seniority calibration
+  # Options: ic | senior_ic | manager | senior_manager | director | vp
+  highest_level: "manager"
+
+  # Companies you've worked at. Triggers a +5 "former employer" bonus on
+  # matching postings (insider knowledge, culture fit, etc.).
+  companies: []
+  # Example: ["Acme Corp", "Globex"]
+
+  management_experience:
+    max_direct_reports: 5
+    managed_offshore: false
+    locations_managed: []
+    built_teams_from_scratch: false
+
+  # Phrases the JD scanner looks for. Match each entry to a story you can
+  # tell — these map to `_SPECIAL_EXPERIENCE_SIGNALS` patterns in gap_fit.py.
+  special_experience:
+    - "built finance ops from scratch"
+    - "sox compliance for ipo"
+    - "erp migration"
+    - "erp integration"
+    - "process transformation"
+    - "vendor management at scale"
+    - "rpa deployment"
+
+  functions_owned:
+    tier_1_deep:           # AP-level depth (base fit 90-100 when this is the role)
+      - "accounts payable"
+      - "procure-to-pay"
+      - "invoice processing"
+      - "vendor management"
+      - "three-way match"
+      - "payment processing"
+      - "ap sox compliance"
+    tier_2_strong:         # Real experience, not AP-depth (fit 75-85 when primary)
+      - "travel & expense"
+      - "corporate card programs"
+      - "accounts receivable"
+      - "collections"
+      - "shared services transformation"
+      - "finance transformation"
+      - "process automation"
+      - "rpa"
+      - "internal controls"
+    tier_3_exposure:       # Adjacent (-3 fit when this is the role)
+      - "fp&a"
+      - "revenue accounting"
+      - "internal audit"
+      - "financial reporting"
+      - "treasury"
+      - "tax compliance"
+
+  systems_used:
+    expert: ["netsuite", "oracle", "coupa", "tipalti"]
+    proficient:
+      - "tableau"
+      - "workday"
+      - "concur"
+      - "automation anywhere"
+      - "uipath"
+    familiar: ["sage intacct", "chargebee"]
+
+  industry_keywords:
+    - "tech"
+    - "saas"
+    - "fintech"
+    - "high-growth"
+
+  certifications: []   # ["CPA", "MBA", "CMA", "CIA", "CFA"]
+  education: "bachelors"   # bachelors | masters | phd

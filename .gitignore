@@ -1,0 +1,56 @@
+# ── Secrets & credentials ──
+.env
+.env.local
+.env.*.local
+
+# ── Personal configs (copy *.example.yaml → real filename) ──
+config/profile.yaml
+config/companies.yaml
+config/additional_companies.yaml
+config/competitors.yaml
+
+# ── Database & generated data ──
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/profile_embedding.npy
+data/serpapi_cache/
+data/reports/
+data/company_discovery_report.txt
+data/*.log
+
+# ── Logs ──
+logs/
+*.log
+
+# ── Resumes & personal documents ──
+resumes/*
+!resumes/.gitkeep
+*.docx
+*.pdf
+CHumphreys_*
+
+# ── Python build artifacts ──
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# ── Editor & OS ──
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+.claude/
+
+# ── Node (if dashboard ever adds a JS toolchain) ──
+node_modules/

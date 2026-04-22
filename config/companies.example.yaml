@@ -1,0 +1,98 @@
+# Companies with scrapeable ATS endpoints.
+# Copy to config/companies.yaml and edit to match your target list.
+#
+# Verify slugs by hitting the platform's public job board:
+#   Greenhouse:      https://boards.greenhouse.io/{slug}
+#   Ashby:           https://jobs.ashbyhq.com/{slug}
+#   Lever:           https://jobs.lever.co/{slug}
+#   SmartRecruiters: https://careers.smartrecruiters.com/{slug}
+#   Workable:        https://apply.workable.com/{slug}
+#   Recruitee:       https://{slug}.recruitee.com
+#   Teamtailor:      https://career.{slug}.com
+#   Pinpoint:        https://boards.pinpointhq.com/{slug}
+#   BreezyHR:        https://{slug}.breezy.hr
+#   JazzHR:          https://{slug}.applytojob.com
+#   Jobvite:         https://jobs.jobvite.com/{slug}
+#   iCIMS: {careers_domain: "careers.yourcompany.com"}
+#
+# `category` is free-form — drives the dashboard's category filter.
+# Common buckets: AI/ML, Fintech, Enterprise SaaS, Infrastructure/Cloud,
+# Cybersecurity, Consumer/Marketplace, HR/People Tech, Climate Tech,
+# Supply Chain/Logistics, Health Tech, Consulting.
+
+greenhouse:
+  - slug: "stripe"
+    name: "Stripe"
+    category: "Fintech"
+  - slug: "databricks"
+    name: "Databricks"
+    category: "AI/ML"
+  - slug: "anthropic"
+    name: "Anthropic"
+    category: "AI/ML"
+  - slug: "airbnb"
+    name: "Airbnb"
+    category: "Consumer/Marketplace"
+  - slug: "cloudflare"
+    name: "Cloudflare"
+    category: "Infrastructure/Cloud"
+  - slug: "samsara"
+    name: "Samsara"
+    category: "Supply Chain/Logistics"
+  - slug: "coinbase"
+    name: "Coinbase"
+    category: "Fintech"
+  - slug: "redwoodmaterials"
+    name: "Redwood Materials"
+    category: "Climate Tech"
+
+ashby:
+  - slug: "openai"
+    name: "OpenAI"
+    category: "AI/ML"
+  - slug: "linear"
+    name: "Linear"
+    category: "Enterprise SaaS"
+  - slug: "ramp"
+    name: "Ramp"
+    category: "Fintech"
+  - slug: "notion"
+    name: "Notion"
+    category: "Enterprise SaaS"
+  - slug: "cursor"
+    name: "Cursor"
+    category: "AI/ML"
+
+lever:
+  - slug: "spotify"
+    name: "Spotify"
+    category: "Consumer/Marketplace"
+  - slug: "mistral"
+    name: "Mistral"
+    category: "AI/ML"
+  - slug: "shieldai"
+    name: "Shield AI"
+    category: "AI/ML"
+
+smartrecruiters:
+  - slug: "uber"
+    name: "Uber"
+    category: "Consumer/Marketplace"
+
+recruitee:
+  - slug: "personio"
+    name: "Personio"
+    category: "HR/People Tech"
+
+workable: []
+teamtailor: []
+rippling: []
+pinpoint: []
+breezyhr: []
+jazzhr: []
+jobvite: []
+
+icims:
+  - careers_domain: "careers.rivian.com"
+    name: "Rivian"
+    category: "Climate Tech"

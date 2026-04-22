@@ -1,0 +1,370 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Salary Intel{% endblock %}
+{% block page_title %}Salary Intelligence{% endblock %}
+
+{% block content %}
+{% if not data.total_jobs_with_salary %}
+<div class="card" style="text-align:center;padding:40px">
+    <h3>No salary data available yet</h3>
+    <p style="color:var(--text-muted)">Salary intelligence will appear once jobs with salary ranges are tracked.</p>
+</div>
+{% else %}
+
+<!-- Your Market Rate -->
+<div class="card salary-hero">
+    <div class="salary-hero-label">Your Estimated Market Rate</div>
+    <div class="salary-hero-range">
+        ${{ (data.positioning.target_min // 1000) }}K &ndash; ${{ (data.positioning.target_max // 1000) }}K
+    </div>
+    <div class="salary-hero-sub">
+        Based on {{ data.positioning.job_count }} matching jobs (score 60+) with salary data
+        &nbsp;|&nbsp; 25th&ndash;75th: ${{ (data.positioning.p25_min // 1000) }}K&ndash;${{ (data.positioning.p75_max // 1000) }}K
+    </div>
+    {% if data.positioning.sf_premium_pct %}
+    <div class="salary-hero-sub" style="margin-top:4px">
+        SF median: ${{ (data.positioning.sf_median // 1000) }}K
+        &nbsp;|&nbsp; Remote median: ${{ (data.positioning.remote_median // 1000) }}K
+        &nbsp;({{ "+" if data.positioning.sf_premium_pct > 0 else "" }}{{ data.positioning.sf_premium_pct }}% SF premium)
+    </div>
+    {% endif %}
+</div>
+
+<!-- Overall Stats Cards -->
+<div class="metric-cards">
+    <div class="metric-card">
+        <div class="metric-value">{{ data.total_jobs_with_salary }}</div>
+        <div class="metric-label">Jobs with Salary</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-value">{{ data.salary_disclosure_rate }}%</div>
+        <div class="metric-label">Disclosure Rate</div>
+    </div>
+    <div class="metric-card accent">
+        <div class="metric-value">${{ (data.overall_median_min // 1000) }}K</div>
+        <div class="metric-label">Median Min</div>
+    </div>
+    <div class="metric-card success">
+        <div class="metric-value">${{ (data.overall_median_max // 1000) }}K</div>
+        <div class="metric-label">Median Max</div>
+    </div>
+    <div class="metric-card warning">
+        <div class="metric-value">${{ (data.overall_highest // 1000) }}K</div>
+        <div class="metric-label">Highest Seen</div>
+    </div>
+</div>
+
+<div class="dashboard-body">
+    <!-- Salary Distribution Histogram -->
+    <div class="card chart-card">
+        <h3>Salary Distribution (Max Salary)</h3>
+        <canvas id="salaryHistogram"></canvas>
+    </div>
+
+    <!-- Salary by Company Size -->
+    <div class="card chart-card">
+        <h3>Salary by Company Size</h3>
+        <canvas id="sizeChart"></canvas>
+    </div>
+</div>
+
+<!-- Salary by Domain -->
+<div class="card">
+    <h3 style="margin:0 0 12px;font-size:0.85rem">Salary by Domain</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Domain</th>
+                <th>Median Range</th>
+                <th>Avg Range</th>
+                <th class="num">Jobs</th>
+                <th>Highest</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in data.domain_data %}
+            <tr>
+                <td><strong>{{ d.domain }}</strong></td>
+                <td>${{ (d.median_min // 1000) }}K&ndash;${{ (d.median_max // 1000) }}K</td>
+                <td>${{ (d.avg_min // 1000) }}K&ndash;${{ (d.avg_max // 1000) }}K</td>
+                <td class="num">{{ d.count }}</td>
+                <td>${{ (d.highest_salary // 1000) }}K at {{ d.highest_company }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Location Premiums -->
+<div class="card">
+    <h3 style="margin:0 0 12px;font-size:0.85rem">Location Premium / Discount</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Location</th>
+                <th>Median Range</th>
+                <th class="num">Jobs</th>
+                <th>vs SF</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for l in data.location_data %}
+            <tr>
+                <td>{{ l.location }}</td>
+                <td>${{ (l.median_min // 1000) }}K&ndash;${{ (l.median_max // 1000) }}K</td>
+                <td class="num">{{ l.count }}</td>
+                <td>
+                    {% if l.premium_pct is not none %}
+                        <span style="color:{{ '#28a745' if l.premium_pct > 0 else '#dc3545' if l.premium_pct < -5 else '#666' }}">
+                            {{ "+" if l.premium_pct > 0 else "" }}{{ l.premium_pct }}%
+                        </span>
+                    {% else %}
+                        <span style="color:#666">baseline</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Top Paying Companies -->
+<div class="card">
+    <h3 style="margin:0 0 12px;font-size:0.85rem">Top Paying Companies (3+ salary-listed jobs)</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Avg Range</th>
+                <th class="num">Jobs</th>
+                <th>vs Market</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in data.company_data %}
+            <tr>
+                <td><a href="#" class="company-name-link" onclick="openCompanyDetail('{{ c.company }}'); return false">{{ c.company }}</a></td>
+                <td>${{ (c.avg_min // 1000) }}K&ndash;${{ (c.avg_max // 1000) }}K</td>
+                <td class="num">{{ c.count }}</td>
+                <td>
+                    <span style="color:{{ '#28a745' if c.vs_market_pct > 5 else '#dc3545' if c.vs_market_pct < -5 else '#666' }}">
+                        {{ "+" if c.vs_market_pct > 0 else "" }}{{ c.vs_market_pct }}%
+                    </span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if data.trend_data|length > 2 %}
+<!-- Salary Trends -->
+<div class="card chart-card" style="max-width:100%">
+    <h3>Salary Trend (Weekly Average)</h3>
+    <canvas id="trendChart"></canvas>
+</div>
+{% endif %}
+
+<!-- Negotiation Helper -->
+<div class="card" id="negotiationSection">
+    <h3 style="margin:0 0 12px;font-size:0.85rem">Negotiation Helper</h3>
+    <div style="margin-bottom:12px">
+        <select id="negotiationJobSelect" onchange="loadNegotiationBrief(this.value)" style="padding:6px 10px;border:1px solid #ddd;border-radius:4px;width:100%;max-width:500px">
+            <option value="">Select a saved/applied job...</option>
+        </select>
+    </div>
+    <div id="negotiationBrief" style="display:none">
+        <div id="negotiationBarChart" style="margin:16px 0;padding:16px;background:#f8f9fa;border-radius:8px"></div>
+        <div id="negotiationPoints"></div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var data = {{ data | tojson }};
+    if (!data.total_jobs_with_salary) return;
+
+    // Salary Histogram
+    var histCtx = document.getElementById('salaryHistogram');
+    if (histCtx) {
+        new Chart(histCtx, {
+            type: 'bar',
+            data: {
+                labels: data.histogram.map(function(h) { return h.label; }),
+                datasets: [{
+                    label: 'Jobs',
+                    data: data.histogram.map(function(h) { return h.count; }),
+                    backgroundColor: '#4f6df5',
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { color: '#94a3b8' } },
+                    x: { ticks: { color: '#94a3b8', maxRotation: 45 } }
+                }
+            }
+        });
+    }
+
+    // Company Size Chart
+    var sizeCtx = document.getElementById('sizeChart');
+    if (sizeCtx && data.size_data.length) {
+        new Chart(sizeCtx, {
+            type: 'bar',
+            data: {
+                labels: data.size_data.map(function(s) { return s.size; }),
+                datasets: [
+                    {
+                        label: 'Median Min',
+                        data: data.size_data.map(function(s) { return Math.round(s.median_min / 1000); }),
+                        backgroundColor: '#94a3b8',
+                        borderRadius: 4,
+                    },
+                    {
+                        label: 'Median Max',
+                        data: data.size_data.map(function(s) { return Math.round(s.median_max / 1000); }),
+                        backgroundColor: '#4f6df5',
+                        borderRadius: 4,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#94a3b8' } },
+                    tooltip: { callbacks: { label: function(c) { return c.dataset.label + ': $' + c.raw + 'K'; } } }
+                },
+                scales: {
+                    y: { beginAtZero: false, ticks: { color: '#94a3b8', callback: function(v) { return '$' + v + 'K'; } } },
+                    x: { ticks: { color: '#94a3b8' } }
+                }
+            }
+        });
+    }
+
+    // Trend Chart
+    var trendCtx = document.getElementById('trendChart');
+    if (trendCtx && data.trend_data.length > 2) {
+        new Chart(trendCtx, {
+            type: 'line',
+            data: {
+                labels: data.trend_data.map(function(t) { return t.week; }),
+                datasets: [
+                    {
+                        label: 'Avg Min',
+                        data: data.trend_data.map(function(t) { return Math.round(t.avg_min / 1000); }),
+                        borderColor: '#94a3b8',
+                        backgroundColor: 'rgba(148,163,184,0.1)',
+                        fill: true,
+                        tension: 0.3,
+                    },
+                    {
+                        label: 'Avg Max',
+                        data: data.trend_data.map(function(t) { return Math.round(t.avg_max / 1000); }),
+                        borderColor: '#4f6df5',
+                        backgroundColor: 'rgba(79,109,245,0.1)',
+                        fill: true,
+                        tension: 0.3,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#94a3b8' } },
+                    tooltip: { callbacks: { label: function(c) { return c.dataset.label + ': $' + c.raw + 'K'; } } }
+                },
+                scales: {
+                    y: { ticks: { color: '#94a3b8', callback: function(v) { return '$' + v + 'K'; } } },
+                    x: { ticks: { color: '#94a3b8', maxRotation: 45 } }
+                }
+            }
+        });
+    }
+
+    // Load saved/applied jobs for negotiation helper
+    fetch('/api/jobs?status=saved&per_page=100')
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            var sel = document.getElementById('negotiationJobSelect');
+            (res.jobs || []).forEach(function(j) {
+                var opt = document.createElement('option');
+                opt.value = j.job_id;
+                var sal = j.salary_max ? ' ($' + Math.round(j.salary_min/1000) + 'K-$' + Math.round(j.salary_max/1000) + 'K)' : '';
+                opt.textContent = j.title + ' at ' + j.company + sal;
+                sel.appendChild(opt);
+            });
+            // Also load applied jobs
+            return fetch('/api/jobs?status=applied&per_page=100');
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            var sel = document.getElementById('negotiationJobSelect');
+            (res.jobs || []).forEach(function(j) {
+                var opt = document.createElement('option');
+                opt.value = j.job_id;
+                var sal = j.salary_max ? ' ($' + Math.round(j.salary_min/1000) + 'K-$' + Math.round(j.salary_max/1000) + 'K)' : '';
+                opt.textContent = '[Applied] ' + j.title + ' at ' + j.company + sal;
+                sel.appendChild(opt);
+            });
+        });
+});
+
+function loadNegotiationBrief(jobId) {
+    var briefDiv = document.getElementById('negotiationBrief');
+    if (!jobId) { briefDiv.style.display = 'none'; return; }
+    briefDiv.style.display = 'block';
+
+    fetch('/api/salary-brief/' + jobId)
+        .then(function(r) { return r.json(); })
+        .then(function(brief) {
+            // Bar visualization
+            var barHtml = '';
+            if (brief.has_salary) {
+                var mktMin = brief.market_p25_min || 0;
+                var mktMax = brief.market_p75_max || 0;
+                var jobMin = brief.job_min || 0;
+                var jobMax = brief.job_max || 0;
+                var lo = Math.min(mktMin, jobMin) * 0.9;
+                var hi = Math.max(mktMax, jobMax) * 1.1;
+                var range = hi - lo || 1;
+                var mktL = ((mktMin - lo) / range * 100).toFixed(1);
+                var mktW = (((mktMax - mktMin) / range) * 100).toFixed(1);
+                var jobL = ((jobMin - lo) / range * 100).toFixed(1);
+                var jobW = (((jobMax - jobMin) / range) * 100).toFixed(1);
+
+                var indicator = brief.indicator === 'green' ? '&#x1f7e2;' : brief.indicator === 'red' ? '&#x1f534;' : '&#x1f7e1;';
+                barHtml = '<div style="font-weight:600;margin-bottom:8px">' + indicator + ' This role is <strong>' + brief.comparison + '</strong> market</div>';
+                barHtml += '<div style="position:relative;height:40px;margin:12px 0">';
+                barHtml += '<div style="position:absolute;left:' + mktL + '%;width:' + mktW + '%;height:16px;top:0;background:#e2e8f0;border-radius:4px" title="Market 25th-75th"></div>';
+                barHtml += '<div style="position:absolute;left:' + jobL + '%;width:' + jobW + '%;height:16px;top:20px;background:#4f6df5;border-radius:4px;opacity:0.8" title="This job"></div>';
+                barHtml += '</div>';
+                barHtml += '<div style="font-size:11px;color:#666;display:flex;justify-content:space-between"><span>Market 25th-75th: $' + Math.round(mktMin/1000) + 'K-$' + Math.round(mktMax/1000) + 'K</span><span style="color:#4f6df5">This job: $' + Math.round(jobMin/1000) + 'K-$' + Math.round(jobMax/1000) + 'K</span></div>';
+            }
+            document.getElementById('negotiationBarChart').innerHTML = barHtml;
+
+            // Talking points
+            var pointsHtml = '<h4 style="margin:12px 0 8px;font-size:13px">Talking Points</h4>';
+            (brief.talking_points || []).forEach(function(p) {
+                pointsHtml += '<div style="padding:6px 0;border-bottom:1px solid #f0f0f0;font-size:13px">' + p + '</div>';
+            });
+            if (brief.suggested_range_min && brief.suggested_range_max) {
+                pointsHtml += '<div style="margin-top:12px;padding:10px;background:#e8f4fd;border-radius:6px;font-weight:600;font-size:14px">';
+                pointsHtml += 'Suggested range: $' + Math.round(brief.suggested_range_min/1000) + 'K-$' + Math.round(brief.suggested_range_max/1000) + 'K';
+                pointsHtml += '</div>';
+            }
+            document.getElementById('negotiationPoints').innerHTML = pointsHtml;
+        });
+}
+</script>
+{% endblock %}

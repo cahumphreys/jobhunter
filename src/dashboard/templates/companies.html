@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Companies{% endblock %}
+{% block page_title %}Company Monitor{% endblock %}
+
+{% block content %}
+<div class="metric-cards">
+    <div class="metric-card">
+        <div class="metric-value">{{ companies|length }}</div>
+        <div class="metric-label">Direct (API)</div>
+    </div>
+    <div class="metric-card accent">
+        <div class="metric-value">{{ search_companies|length }}</div>
+        <div class="metric-label">Search Monitored</div>
+    </div>
+    <div class="metric-card success">
+        <div class="metric-value">{{ companies|length + search_companies|length }}</div>
+        <div class="metric-label">Total Tracked</div>
+    </div>
+    <div class="metric-card warning">
+        <div class="metric-value">{{ blocked|length }}</div>
+        <div class="metric-label">Blocked</div>
+    </div>
+</div>
+
+<!-- ══ Filters ══ -->
+<div class="card" style="padding:12px 16px;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+        <label style="font-size:13px;font-weight:600;white-space:nowrap">Score Threshold:</label>
+        <input type="range" id="companyScoreThreshold" min="0" max="100" value="60" style="flex:1;max-width:200px">
+        <span id="companyScoreVal" style="font-family:var(--font-mono);font-size:13px;font-weight:600;min-width:24px">60</span>
+        <span style="font-size:11px;color:var(--text-muted)">Hide companies with all jobs below this score</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <label style="font-size:13px;font-weight:600;white-space:nowrap">Category:</label>
+        {% for cat in ['AI/ML','Fintech','Enterprise SaaS','Cybersecurity','Infrastructure/Cloud','Consumer/Marketplace','HR/People Tech','Climate Tech','Supply Chain/Logistics','Health Tech','Other'] %}
+        <label class="size-filter-check"><input type="checkbox" class="cat-filter" value="{{ cat }}" checked> <span class="cat-pill cat-{{ {'AI/ML':'aiml','Fintech':'fintech','Enterprise SaaS':'saas','Cybersecurity':'cyber','Infrastructure/Cloud':'infra','Consumer/Marketplace':'consumer','HR/People Tech':'hr','Climate Tech':'climate','Supply Chain/Logistics':'supply','Health Tech':'health','Other':'other'}[cat] }}">{{ cat }}</span></label>
+        {% endfor %}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label style="font-size:13px;font-weight:600;white-space:nowrap">Company Size:</label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Startup" checked> <span class="size-pill size-startup">Startup</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Small" checked> <span class="size-pill size-small">Small</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Mid-size" checked> <span class="size-pill size-midsize">Mid-size</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Growth" checked> <span class="size-pill size-growth">Growth</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Large" checked> <span class="size-pill size-large">Large</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="Enterprise" checked> <span class="size-pill size-enterprise">Enterprise</span></label>
+        <label class="size-filter-check"><input type="checkbox" class="size-filter" value="" checked> <span style="font-size:11px;color:var(--text-muted)">Unknown</span></label>
+    </div>
+</div>
+
+<!-- ══ Direct Monitoring Section ══ -->
+<div class="card desktop-only">
+    <h3>Direct Monitoring — Greenhouse / Ashby / Lever ({{ companies|length }})</h3>
+    <p class="card-desc">Sorted by avg score (60+). Companies with no qualifying jobs shown grayed out.</p>
+    <table class="data-table" id="companiesTable">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Platform</th>
+                <th>Size</th>
+                <th>Jobs (60+)</th>
+                <th>Avg Score (60+)</th>
+                <th>Total Jobs</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in companies %}
+            <tr class="company-row{% if c.qual_count == 0 %} company-inactive{% endif %}" data-company="{{ c.name }}" data-qual="{{ c.qual_count }}" data-avg="{{ c.qual_avg }}" data-size="{{ c.company_size_category.split(' ')[0] if c.company_size_category else '' }}" data-category="{{ c.category }}">
+                <td><a href="#" class="company-link" onclick="openCompanyDetail('{{ c.name }}'); return false"><strong>{{ c.name }}</strong></a>
+                {% if c.category %}<span class="cat-pill cat-{{ {'AI/ML':'aiml','Fintech':'fintech','Enterprise SaaS':'saas','Cybersecurity':'cyber','Infrastructure/Cloud':'infra','Consumer/Marketplace':'consumer','HR/People Tech':'hr','Climate Tech':'climate','Supply Chain/Logistics':'supply','Health Tech':'health'}.get(c.category, 'other') }}" style="margin-left:6px;font-size:10px">{{ c.category }}</span>{% endif %}
+                </td>
+                <td><span class="platform-badge platform-{{ c.platform }}">{{ c.platform }}</span></td>
+                <td>
+                    {% if c.company_size_category %}
+                    {% set size_key = c.company_size_category.split(' ')[0]|lower %}
+                    {% set size_cls = 'midsize' if size_key == 'mid-size' else size_key %}
+                    <span class="size-pill size-{{ size_cls }}">{{ c.company_size_category.split(' ')[0] }}</span>
+                    {% if c.employee_count_raw %}<span style="font-size:11px;color:var(--text-muted);margin-left:4px">{{ c.employee_count_raw }}</span>{% endif %}
+                    {% endif %}
+                </td>
+                <td class="num">{{ c.qual_count }}</td>
+                <td class="num">{{ c.qual_avg }}</td>
+                <td class="num">{{ c.jobs_found }}</td>
+                <td><button class="btn btn-secondary btn-sm" onclick="blockCompany('{{ c.name }}')">Block</button></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="mobile-company-cards mobile-only">
+    <h3 style="margin-bottom:8px;font-size:15px;font-weight:600">Direct Monitoring ({{ companies|length }})</h3>
+    <p class="card-desc" style="margin-bottom:12px">Sorted by avg score (60+)</p>
+    {% for c in companies %}
+    <div class="mobile-company-card{% if c.qual_count == 0 %} company-inactive{% endif %}" data-company="{{ c.name }}" data-qual="{{ c.qual_count }}" data-avg="{{ c.qual_avg }}" data-size="{{ c.company_size_category.split(' ')[0] if c.company_size_category else '' }}" data-category="{{ c.category }}" onclick="openCompanyDetail('{{ c.name }}')">
+        <div class="mcc-top">
+            <strong class="mcc-name">{{ c.name }}</strong>
+            {% if c.category %}<span class="cat-pill cat-{{ {'AI/ML':'aiml','Fintech':'fintech','Enterprise SaaS':'saas','Cybersecurity':'cyber','Infrastructure/Cloud':'infra','Consumer/Marketplace':'consumer','HR/People Tech':'hr','Climate Tech':'climate','Supply Chain/Logistics':'supply','Health Tech':'health'}.get(c.category, 'other') }}" style="font-size:10px">{{ c.category }}</span>{% endif %}
+            {% if c.company_size_category %}
+            {% set size_key = c.company_size_category.split(' ')[0]|lower %}
+            {% set size_cls = 'midsize' if size_key == 'mid-size' else size_key %}
+            <span class="size-pill size-{{ size_cls }}">{{ c.company_size_category.split(' ')[0] }}</span>
+            {% endif %}
+            <span class="platform-badge platform-{{ c.platform }}">{{ c.platform }}</span>
+        </div>
+        <div class="mcc-stats">
+            <span class="mcc-stat"><span class="mcc-stat-val">{{ c.qual_count }}</span> qual</span>
+            <span class="mcc-stat">avg <span class="mcc-stat-val">{{ c.qual_avg }}</span></span>
+            <span class="mcc-stat"><span class="mcc-stat-val">{{ c.jobs_found }}</span> total</span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- ══ Search Monitoring Section ══ -->
+{% if search_companies %}
+<div class="card desktop-only">
+    <h3>Search Monitoring — SerpAPI Rotation ({{ search_companies|length }})</h3>
+    <p class="card-desc">Tracked via company-targeted Google Jobs queries. Rotates 3 companies/day across ~{{ (search_companies|length / 3)|round|int }}-day cycle.</p>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Platform</th>
+                <th>Size</th>
+                <th>Jobs (60+)</th>
+                <th>Avg Score (60+)</th>
+                <th>Top Score</th>
+                <th>Last Searched</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for sc in search_companies %}
+            <tr class="company-row{% if sc.qual_count == 0 %} company-inactive{% endif %}" data-company="{{ sc.name }}" data-qual="{{ sc.qual_count }}" data-avg="{{ sc.qual_avg }}" data-size="{{ sc.company_size_category.split(' ')[0] if sc.company_size_category else '' }}" data-category="{{ sc.category }}">
+                <td>
+                    <a href="#" class="company-link" onclick="openCompanyDetail('{{ sc.name }}'); return false"><strong>{{ sc.name }}</strong></a>
+                    {% if sc.category %}<span class="cat-pill cat-{{ {'AI/ML':'aiml','Fintech':'fintech','Enterprise SaaS':'saas','Cybersecurity':'cyber','Infrastructure/Cloud':'infra','Consumer/Marketplace':'consumer','HR/People Tech':'hr','Climate Tech':'climate','Supply Chain/Logistics':'supply','Health Tech':'health'}.get(sc.category, 'other') }}" style="margin-left:4px;font-size:10px">{{ sc.category }}</span>{% endif %}
+                    {% if sc.careers_url %}
+                    <a href="{{ sc.careers_url }}" target="_blank" style="font-size:11px;color:var(--accent);margin-left:6px">careers &rarr;</a>
+                    {% endif %}
+                </td>
+                <td><span class="platform-badge platform-none">{{ sc.platform_type }}</span></td>
+                <td>
+                    {% if sc.company_size_category %}
+                    {% set size_key = sc.company_size_category.split(' ')[0]|lower %}
+                    {% set size_cls = 'midsize' if size_key == 'mid-size' else size_key %}
+                    <span class="size-pill size-{{ size_cls }}">{{ sc.company_size_category.split(' ')[0] }}</span>
+                    {% if sc.employee_count_raw %}<span style="font-size:11px;color:var(--text-muted);margin-left:4px">{{ sc.employee_count_raw }}</span>{% endif %}
+                    {% endif %}
+                </td>
+                <td class="num">{{ sc.qual_count }}</td>
+                <td class="num">{{ sc.qual_avg }}</td>
+                <td class="num">{{ sc.top_score }}</td>
+                <td class="mono" style="font-size:12px">{{ sc.last_searched }}</td>
+                <td><button class="btn btn-secondary btn-sm" onclick="blockCompany('{{ sc.name }}')">Block</button></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="mobile-company-cards mobile-only" style="margin-top:16px">
+    <h3 style="margin-bottom:8px;font-size:15px;font-weight:600">Search Monitoring ({{ search_companies|length }})</h3>
+    <p class="card-desc" style="margin-bottom:12px">SerpAPI rotation (~{{ (search_companies|length / 3)|round|int }}-day cycle)</p>
+    {% for sc in search_companies %}
+    <div class="mobile-company-card{% if sc.qual_count == 0 %} company-inactive{% endif %}" data-company="{{ sc.name }}" data-qual="{{ sc.qual_count }}" data-avg="{{ sc.qual_avg }}" data-size="{{ sc.company_size_category.split(' ')[0] if sc.company_size_category else '' }}" data-category="{{ sc.category }}" onclick="openCompanyDetail('{{ sc.name }}')">
+        <div class="mcc-top">
+            <strong class="mcc-name">{{ sc.name }}</strong>
+            {% if sc.category %}<span class="cat-pill cat-{{ {'AI/ML':'aiml','Fintech':'fintech','Enterprise SaaS':'saas','Cybersecurity':'cyber','Infrastructure/Cloud':'infra','Consumer/Marketplace':'consumer','HR/People Tech':'hr','Climate Tech':'climate','Supply Chain/Logistics':'supply','Health Tech':'health'}.get(sc.category, 'other') }}" style="font-size:10px">{{ sc.category }}</span>{% endif %}
+            {% if sc.company_size_category %}
+            {% set size_key = sc.company_size_category.split(' ')[0]|lower %}
+            {% set size_cls = 'midsize' if size_key == 'mid-size' else size_key %}
+            <span class="size-pill size-{{ size_cls }}">{{ sc.company_size_category.split(' ')[0] }}</span>
+            {% endif %}
+            <span class="platform-badge platform-none">{{ sc.platform_type }}</span>
+        </div>
+        <div class="mcc-stats">
+            <span class="mcc-stat"><span class="mcc-stat-val">{{ sc.qual_count }}</span> qual</span>
+            <span class="mcc-stat">avg <span class="mcc-stat-val">{{ sc.qual_avg }}</span></span>
+            <span class="mcc-stat">top <span class="mcc-stat-val">{{ sc.top_score }}</span></span>
+            <span class="mcc-stat" style="font-size:11px;color:var(--text-muted)">{{ sc.last_searched }}</span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- ══ Blocked Companies ══ -->
+{% if blocked %}
+<div class="card" style="border-left:3px solid var(--danger)">
+    <h3>Blocked Companies ({{ blocked|length }})</h3>
+    <p class="card-desc">These companies are excluded from all job fetching and scoring.</p>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Reason</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in blocked %}
+            <tr>
+                <td><strong>{{ b.name }}</strong></td>
+                <td style="color:var(--text-secondary);font-size:13px">{{ b.reason or '—' }}</td>
+                <td><button class="btn btn-secondary btn-sm" onclick="unblockCompany('{{ b.name }}')">Unblock</button></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- ══ Discovery Pipeline ══ -->
+{% if discovery_stats %}
+<div class="card" style="border-left:3px solid var(--accent)">
+    <h3>Discovery Pipeline</h3>
+    <div class="metric-cards" style="margin-bottom:12px">
+        <div class="metric-card">
+            <div class="metric-value">{{ discovery_stats.total }}</div>
+            <div class="metric-label">Total Checked</div>
+        </div>
+        <div class="metric-card success">
+            <div class="metric-value">{{ discovery_stats.with_board }}</div>
+            <div class="metric-label">With Board</div>
+        </div>
+        <div class="metric-card accent">
+            <div class="metric-value">{{ discovery_stats.auto_added }}</div>
+            <div class="metric-label">Auto-Added</div>
+        </div>
+    </div>
+    {% if discovery_stats.by_source %}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
+        <strong>By Strategy:</strong>
+        {% for source, count in discovery_stats.by_source.items() %}
+        <span>{{ source.replace('strategy_', '').replace('_', ' ')|title }}: {{ count }}</span>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if discovery_stats.by_platform %}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
+        <strong>By Platform:</strong>
+        {% for platform, count in discovery_stats.by_platform.items() %}
+        <span class="platform-badge platform-{{ platform }}">{{ platform }}: {{ count }}</span>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- ══ Discovered Companies ══ -->
+{% if discovered %}
+<div class="card desktop-only">
+    <h3>Discovered Companies ({{ discovered|length }})</h3>
+    <p class="card-desc">Companies found by discovery pipeline. Run <code>--discover</code> or <code>--discover-all</code> to find more.</p>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Platform</th>
+                <th>Slug</th>
+                <th>Source</th>
+                <th>Detection</th>
+                <th>Jobs</th>
+                <th>Discovered</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in discovered %}
+            <tr>
+                <td><strong>{{ d.company_name }}</strong></td>
+                <td>
+                    {% if d.platform %}
+                    <span class="platform-badge platform-{{ d.platform }}">{{ d.platform }}</span>
+                    {% else %}
+                    <span class="platform-badge platform-none">No board</span>
+                    {% endif %}
+                </td>
+                <td class="mono" style="font-size:12px">{{ d.slug or '—' }}</td>
+                <td style="font-size:12px">{{ (d.discovery_source or d.source_job_title or '—').replace('strategy_', '').replace('_', ' ') }}</td>
+                <td style="font-size:12px">{{ (d.slug_detection_method or '—').replace('_', ' ') }}</td>
+                <td class="num">{{ d.relevant_job_count or '' }}</td>
+                <td style="font-size:12px">{{ d.discovered_date }}</td>
+                <td>
+                    {% if d.added_to_config %}
+                    <span class="status-badge status-applied">Added</span>
+                    {% elif d.platform %}
+                    <span class="status-badge status-saved">Pending</span>
+                    {% else %}
+                    <span class="status-badge status-skipped">No board</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="mobile-company-cards mobile-only" style="margin-top:16px">
+    <h3 style="margin-bottom:8px;font-size:15px;font-weight:600">Discovered Companies ({{ discovered|length }})</h3>
+    <p class="card-desc" style="margin-bottom:12px">Discovery pipeline results</p>
+    {% for d in discovered %}
+    <div class="mobile-company-card">
+        <div class="mcc-top">
+            <strong class="mcc-name">{{ d.company_name }}</strong>
+            {% if d.platform %}
+            <span class="platform-badge platform-{{ d.platform }}">{{ d.platform }}</span>
+            {% else %}
+            <span class="platform-badge platform-none">No board</span>
+            {% endif %}
+        </div>
+        <div class="mcc-stats">
+            {% if d.discovery_source %}
+            <span class="mcc-stat" style="font-size:11px">{{ d.discovery_source.replace('strategy_', '').replace('_', ' ') }}</span>
+            {% endif %}
+            {% if d.relevant_job_count %}
+            <span class="mcc-stat"><span class="mcc-stat-val">{{ d.relevant_job_count }}</span> jobs</span>
+            {% endif %}
+            <span class="mcc-stat">
+                {% if d.added_to_config %}
+                <span class="status-badge status-applied">Added</span>
+                {% elif d.platform %}
+                <span class="status-badge status-saved">Pending</span>
+                {% else %}
+                <span class="status-badge status-skipped">No board</span>
+                {% endif %}
+            </span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Score threshold filter
+var thresholdSlider = document.getElementById('companyScoreThreshold');
+var thresholdVal = document.getElementById('companyScoreVal');
+if (thresholdSlider) {
+    thresholdSlider.addEventListener('input', function() {
+        thresholdVal.textContent = this.value;
+        applyCompanyFilter();
+    });
+}
+
+function applyCompanyFilter() {
+    var threshold = parseInt(thresholdSlider.value) || 0;
+    var checkedSizes = [];
+    document.querySelectorAll('.size-filter:checked').forEach(function(cb) { checkedSizes.push(cb.value); });
+    var checkedCats = [];
+    document.querySelectorAll('.cat-filter:checked').forEach(function(cb) { checkedCats.push(cb.value); });
+
+    document.querySelectorAll('.company-row, .mobile-company-card[data-qual]').forEach(function(el) {
+        var qualCount = parseInt(el.dataset.qual) || 0;
+        var elSize = el.dataset.size || '';
+        var elCat = el.dataset.category || '';
+        var passScore = !(threshold > 0 && qualCount === 0);
+        var passSize = checkedSizes.indexOf(elSize) !== -1;
+        var passCat = checkedCats.indexOf(elCat) !== -1;
+        el.style.display = (passScore && passSize && passCat) ? '' : 'none';
+    });
+}
+
+document.querySelectorAll('.size-filter, .cat-filter').forEach(function(cb) {
+    cb.addEventListener('change', applyCompanyFilter);
+});
+
+function blockCompany(name) {
+    var reason = prompt('Reason for blocking "' + name + '" (optional):');
+    if (reason === null) return;
+    fetch('/api/company/block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, reason: reason })
+    }).then(function(r) { if (r.ok) window.location.reload(); });
+}
+
+function unblockCompany(name) {
+    if (!confirm('Unblock "' + name + '"?')) return;
+    fetch('/api/company/unblock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+    }).then(function(r) { if (r.ok) window.location.reload(); });
+}
+</script>
+{% endblock %}

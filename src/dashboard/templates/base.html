@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <title>{% block title %}JobHunter{% endblock %}</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <meta name="theme-color" content="#1a1f36">
+
+    <!-- iOS PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="JobHunter">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <!-- Pull-to-refresh indicator -->
+    <div class="pull-indicator" id="pullIndicator">
+        <div class="pull-spinner"></div>
+        <span>Release to refresh</span>
+    </div>
+
+    <!-- iOS Install Banner -->
+    <div class="ios-install-banner" id="iosBanner" style="display:none;">
+        <span>Install JobHunter: tap <strong>Share</strong> then <strong>Add to Home Screen</strong></span>
+        <button class="ios-banner-close" id="iosBannerClose">&times;</button>
+    </div>
+
+    <nav class="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-icon">&#9775;</span>
+            <span class="brand-text">JobHunter</span>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="/" class="{% if page == 'dashboard' %}active{% endif %}">
+                <span class="nav-icon">&#9632;</span> <span class="nav-label">Dashboard</span>
+            </a></li>
+            <li><a href="/jobs" class="{% if page == 'jobs' %}active{% endif %}">
+                <span class="nav-icon">&#9733;</span> <span class="nav-label">Jobs</span>
+            </a></li>
+            <li><a href="/tracker" class="{% if page == 'tracker' %}active{% endif %}">
+                <span class="nav-icon">&#9881;</span> <span class="nav-label">Tracker</span>
+            </a></li>
+            <li><a href="/salary" class="{% if page == 'salary' %}active{% endif %}">
+                <span class="nav-icon">&#36;</span> <span class="nav-label">Salary Intel</span>
+            </a></li>
+            <li><a href="/reports" class="{% if page == 'reports' %}active{% endif %}">
+                <span class="nav-icon">&#9635;</span> <span class="nav-label">Reports</span>
+            </a></li>
+            <li><a href="/companies" class="{% if page == 'companies' %}active{% endif %}">
+                <span class="nav-icon">&#9962;</span> <span class="nav-label">Companies</span>
+            </a></li>
+            <li><a href="/source-health" class="{% if page == 'source_health' %}active{% endif %}">
+                <span class="nav-icon">&#9829;</span> <span class="nav-label">Source Health</span>
+            </a></li>
+        </ul>
+    </nav>
+
+    <!-- Mobile bottom tab bar -->
+    <nav class="mobile-tab-bar">
+        <a href="/" class="tab-item {% if page == 'dashboard' %}active{% endif %}">
+            <span class="tab-icon">&#9632;</span>
+            <span class="tab-label">Home</span>
+        </a>
+        <a href="/jobs" class="tab-item {% if page == 'jobs' %}active{% endif %}">
+            <span class="tab-icon">&#9733;</span>
+            <span class="tab-label">Jobs</span>
+        </a>
+        <a href="/tracker" class="tab-item {% if page == 'tracker' %}active{% endif %}">
+            <span class="tab-icon">&#9881;</span>
+            <span class="tab-label">Tracker</span>
+        </a>
+        <a href="/salary" class="tab-item {% if page == 'salary' %}active{% endif %}">
+            <span class="tab-icon">&#36;</span>
+            <span class="tab-label">Salary</span>
+        </a>
+        <a href="/companies" class="tab-item {% if page == 'companies' %}active{% endif %}">
+            <span class="tab-icon">&#9962;</span>
+            <span class="tab-label">Co.</span>
+        </a>
+    </nav>
+
+    <main class="content">
+        <header class="content-header">
+            <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+        </header>
+        <div class="content-body">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <!-- ══ Global Company Detail Panel ══ -->
+    <div class="company-panel-overlay" id="companyPanel" onclick="if(event.target===this)closeCompanyPanel()">
+        <div class="company-panel" id="companyPanelInner">
+            <div class="company-panel-header">
+                <h2 id="companyPanelTitle"></h2>
+                <button class="modal-close" onclick="closeCompanyPanel()">&times;</button>
+            </div>
+            <div class="company-panel-body" id="companyPanelBody">
+                <div class="loading">Loading company details...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>if ('ontouchstart' in window) document.body.classList.add('touch-device');</script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>
+    // Service Worker registration
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/static/sw.js')
+            .then(reg => console.log('SW registered:', reg.scope))
+            .catch(err => console.warn('SW registration failed:', err));
+    }
+
+    // iOS Install Banner
+    (function() {
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isStandalone = window.navigator.standalone === true;
+        const dismissed = localStorage.getItem('iosBannerDismissed');
+        if (isIOS && !isStandalone && !dismissed) {
+            document.getElementById('iosBanner').style.display = 'flex';
+        }
+        document.getElementById('iosBannerClose').addEventListener('click', function() {
+            document.getElementById('iosBanner').style.display = 'none';
+            localStorage.setItem('iosBannerDismissed', '1');
+        });
+    })();
+
+    // Pull-to-refresh
+    (function() {
+        let startY = 0;
+        let pulling = false;
+        const indicator = document.getElementById('pullIndicator');
+        const threshold = 80;
+
+        document.addEventListener('touchstart', function(e) {
+            if (window.scrollY === 0) {
+                startY = e.touches[0].clientY;
+                pulling = true;
+            }
+        }, { passive: true });
+
+        document.addEventListener('touchmove', function(e) {
+            if (!pulling) return;
+            const dy = e.touches[0].clientY - startY;
+            if (dy > 0 && dy < 150) {
+                indicator.style.transform = 'translateY(' + Math.min(dy, threshold) + 'px)';
+                indicator.style.opacity = Math.min(dy / threshold, 1);
+            }
+        }, { passive: true });
+
+        document.addEventListener('touchend', function() {
+            if (!pulling) return;
+            pulling = false;
+            const currentY = parseFloat(indicator.style.transform.replace(/[^0-9.]/g, '')) || 0;
+            indicator.style.transform = 'translateY(0)';
+            indicator.style.opacity = '0';
+            if (currentY >= threshold) {
+                location.reload();
+            }
+        });
+    })();
+    </script>
+    <script>
+    // ── Global Company Detail Panel ──
+    var _cpCatColors = {
+        'AI/ML': 'cat-aiml', 'Fintech': 'cat-fintech', 'Enterprise SaaS': 'cat-saas',
+        'Cybersecurity': 'cat-cyber', 'Infrastructure/Cloud': 'cat-infra',
+        'Consumer/Marketplace': 'cat-consumer', 'HR/People Tech': 'cat-hr',
+        'Climate Tech': 'cat-climate', 'Supply Chain/Logistics': 'cat-supply',
+        'Health Tech': 'cat-health', 'Other': 'cat-other'
+    };
+
+    function _escH(str) {
+        if (!str) return '';
+        var d = document.createElement('div'); d.textContent = str; return d.innerHTML;
+    }
+
+    function _catPill(cat) {
+        if (!cat) return '';
+        var cls = _cpCatColors[cat] || 'cat-other';
+        return '<span class="cat-pill ' + cls + '">' + _escH(cat) + '</span>';
+    }
+
+    function _sizePill(sizeCategory, raw) {
+        if (!sizeCategory) return '';
+        var label = sizeCategory.split(' (')[0];
+        var cls = label.toLowerCase() === 'mid-size' ? 'midsize' : label.toLowerCase();
+        var html = '<span class="size-pill size-' + cls + '">' + _escH(label) + '</span>';
+        if (raw) html += ' <span style="font-size:12px;color:var(--text-secondary)">' + _escH(raw) + '</span>';
+        return html;
+    }
+
+    function openCompanyDetail(name) {
+        var panel = document.getElementById('companyPanel');
+        document.getElementById('companyPanelTitle').textContent = name;
+        document.getElementById('companyPanelBody').innerHTML = '<div class="loading">Loading...</div>';
+        panel.classList.add('open');
+        document.body.style.overflow = 'hidden';
+
+        fetch('/api/company/' + encodeURIComponent(name))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var intel = data.intel || {};
+                var jobs = data.jobs || [];
+                var html = '';
+
+                // Category + Size header
+                var headerPills = '';
+                if (intel.category) headerPills += _catPill(intel.category) + ' ';
+                if (intel.company_size_category) headerPills += _sizePill(intel.company_size_category, intel.employee_count_raw);
+                if (headerPills) html += '<div style="margin-bottom:12px">' + headerPills + '</div>';
+
+                // Overview
+                html += '<div class="company-detail-section"><h4>Overview</h4>';
+                var fields = [
+                    ['Funding', intel.funding_stage],
+                    ['Valuation', intel.valuation_or_market_cap],
+                    ['HQ', intel.headquarters],
+                    ['News', intel.recent_news],
+                ];
+                fields.forEach(function(f) {
+                    if (f[1]) html += '<div class="detail-row"><span class="detail-label">' + f[0] + '</span><span class="detail-value">' + _escH(f[1]) + '</span></div>';
+                });
+                if (!intel.funding_stage && !intel.company_size_category && !intel.headquarters) {
+                    html += '<p style="color:var(--text-muted);font-size:13px">No intel available yet.</p>';
+                    html += '<button class="btn btn-primary btn-sm" onclick="gatherIntel(\'' + _escH(name) + '\')">Gather Intel</button>';
+                }
+                html += '</div>';
+
+                // Ethics
+                html += '<div class="company-detail-section" style="margin-top:12px"><h4>Ethics & Mission</h4>';
+                var ethicsFields = [
+                    ['Mission', intel.mission_statement],
+                    ['Glassdoor', intel.glassdoor_rating ? intel.glassdoor_rating + '/5' : ''],
+                    ['Controversies', intel.controversies],
+                    ['DEI Rating', intel.dei_rating],
+                ];
+                var hasEthics = false;
+                ethicsFields.forEach(function(f) {
+                    if (f[1]) {
+                        hasEthics = true;
+                        var style = f[0] === 'Controversies' ? 'color:var(--danger)' : '';
+                        html += '<div class="detail-row"><span class="detail-label">' + f[0] + '</span><span class="detail-value" style="' + style + '">' + _escH(f[1]) + '</span></div>';
+                    }
+                });
+                if (!hasEthics) html += '<p style="color:var(--text-muted);font-size:13px">No ethics data available yet.</p>';
+                html += '<div style="margin-top:10px">';
+                html += '<label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Your Notes</label>';
+                html += '<textarea id="companyUserNote" style="width:100%;height:60px;border:1px solid var(--border);border-radius:var(--radius);padding:8px;font-size:13px;font-family:var(--font-body);resize:vertical">' + _escH(intel.user_note || '') + '</textarea>';
+                html += '<button class="btn btn-primary btn-sm" style="margin-top:6px" onclick="saveCompanyNote(\'' + _escH(name) + '\')">Save Note</button>';
+                html += '</div></div>';
+
+                // Salary Intelligence
+                var salaryJobs = jobs.filter(function(j) { return j.salary_min && j.salary_max; });
+                if (salaryJobs.length >= 1) {
+                    html += '<div class="company-detail-section" style="margin-top:12px"><h4>Salary Intelligence</h4>';
+                    var salMins = salaryJobs.map(function(j) { return j.salary_min; });
+                    var salMaxes = salaryJobs.map(function(j) { return j.salary_max; });
+                    salMins.sort(function(a,b){return a-b});
+                    salMaxes.sort(function(a,b){return a-b});
+                    var medMin = salMins[Math.floor(salMins.length/2)];
+                    var medMax = salMaxes[Math.floor(salMaxes.length/2)];
+                    var avgMax = Math.round(salMaxes.reduce(function(a,b){return a+b},0) / salMaxes.length);
+                    html += '<div class="detail-row"><span class="detail-label">Salary Range</span><span class="detail-value">$' + Math.round(medMin/1000) + 'K&ndash;$' + Math.round(medMax/1000) + 'K median (' + salaryJobs.length + ' jobs)</span></div>';
+                    html += '<div class="detail-row"><span class="detail-label">Highest</span><span class="detail-value">$' + Math.round(Math.max.apply(null,salMaxes)/1000) + 'K</span></div>';
+                    html += '</div>';
+                }
+
+                // Matching jobs
+                html += '<div class="company-detail-section" style="margin-top:12px"><h4>Matching Jobs (' + jobs.length + ')</h4>';
+                if (jobs.length > 0) {
+                    html += '<div style="max-height:300px;overflow-y:auto">';
+                    jobs.forEach(function(j) {
+                        var sc = j.score >= 75 ? 'score-high' : (j.score >= 50 ? 'score-mid' : 'score-low');
+                        html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">';
+                        html += '<span class="score-badge ' + sc + '" style="min-width:36px;text-align:center">' + j.score + '</span>';
+                        html += '<div style="flex:1;min-width:0">';
+                        html += '<div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">';
+                        if (j.url) html += '<a href="' + j.url + '" target="_blank" style="color:var(--text-primary)">';
+                        html += _escH(j.title);
+                        if (j.url) html += '</a>';
+                        html += '</div>';
+                        html += '<div style="font-size:11px;color:var(--text-muted)">' + _escH(j.location || '') + '</div>';
+                        html += '</div>';
+                        html += '<span class="status-badge status-' + j.status + '" style="font-size:10px">' + j.status + '</span>';
+                        html += '</div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html += '<p style="color:var(--text-muted);font-size:13px">No jobs found for this company.</p>';
+                }
+                html += '</div>';
+
+                // Block button
+                html += '<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">';
+                html += '<button class="btn btn-secondary btn-sm" style="color:var(--danger)" onclick="blockCompanyFromPanel(\'' + _escH(name) + '\')">Block this company</button>';
+                html += '</div>';
+
+                document.getElementById('companyPanelBody').innerHTML = html;
+            })
+            .catch(function() {
+                document.getElementById('companyPanelBody').innerHTML = '<p style="color:var(--danger)">Failed to load company details.</p>';
+            });
+    }
+
+    function closeCompanyPanel() {
+        document.getElementById('companyPanel').classList.remove('open');
+        document.body.style.overflow = '';
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeCompanyPanel();
+    });
+
+    function saveCompanyNote(name) {
+        var note = document.getElementById('companyUserNote').value;
+        fetch('/api/company/' + encodeURIComponent(name) + '/note', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ note: note })
+        }).then(function(r) {
+            if (r.ok) {
+                var btn = document.querySelector('#companyPanelBody .btn-primary');
+                if (btn) { btn.textContent = 'Saved!'; setTimeout(function() { btn.textContent = 'Save Note'; }, 1500); }
+            }
+        });
+    }
+
+    function blockCompanyFromPanel(name) {
+        var reason = prompt('Reason for blocking "' + name + '" (optional):');
+        if (reason === null) return;
+        fetch('/api/company/block', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name, reason: reason })
+        }).then(function(r) {
+            if (r.ok) { closeCompanyPanel(); window.location.reload(); }
+        });
+    }
+
+    function gatherIntel(name) {
+        var btn = event.target;
+        btn.textContent = 'Gathering...';
+        btn.disabled = true;
+        fetch('/api/company/' + encodeURIComponent(name) + '/enrich', {
+            method: 'POST'
+        }).then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.ok) openCompanyDetail(name);
+            else { btn.textContent = 'Failed'; btn.disabled = false; }
+        }).catch(function() { btn.textContent = 'Failed'; btn.disabled = false; });
+    }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

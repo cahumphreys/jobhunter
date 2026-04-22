@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Jobs{% endblock %}
+{% block page_title %}Job Browser{% endblock %}
+
+{% block content %}
+<!-- ── Desktop Filters ── -->
+<div class="filters-bar card desktop-only">
+    <div class="filter-row">
+        <div class="filter-group">
+            <label>Search</label>
+            <input type="text" id="searchInput" placeholder="Title, company, or keyword..." class="filter-input">
+        </div>
+        <div class="filter-group">
+            <label>Min Score</label>
+            <div class="range-wrap">
+                <input type="range" id="minScore" min="0" max="100" value="0" class="filter-range">
+                <span id="minScoreVal" class="range-val">0</span>
+            </div>
+        </div>
+        <div class="filter-group">
+            <label>Source</label>
+            <select id="sourceFilter" class="filter-select">
+                <option value="">All Sources</option>
+                {% for s in sources %}
+                <option value="{{ s }}">{{ s }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Status</label>
+            <select id="statusFilter" class="filter-select">
+                <option value="">All</option>
+                <option value="new">New</option>
+                <option value="saved">Saved</option>
+                <option value="applied">Applied</option>
+                <option value="interviewing">Interviewing</option>
+                <option value="offered">Offered</option>
+                <option value="rejected">Rejected</option>
+                <option value="skipped">Skipped</option>
+                <option value="expired">Expired</option>
+            </select>
+        </div>
+    </div>
+    <div class="filter-row">
+        <div class="filter-group">
+            <label>Salary Min ($)</label>
+            <input type="number" id="salaryMin" placeholder="e.g. 150000" class="filter-input filter-input-sm" step="10000">
+        </div>
+        <div class="filter-group">
+            <label>Date From</label>
+            <input type="date" id="dateFrom" class="filter-input filter-input-sm">
+        </div>
+        <div class="filter-group">
+            <label>Date To</label>
+            <input type="date" id="dateTo" class="filter-input filter-input-sm">
+        </div>
+        <div class="filter-group">
+            <label>Location Tier</label>
+            <select id="locationTierFilter" class="filter-select">
+                <option value="">All Locations</option>
+                <option value="tier1">Local (SF/Bay Area) & Remote</option>
+                <option value="tier2">Relocation (NY/Seattle/EU/etc.)</option>
+                <option value="tier1,tier2">Local + Relocation</option>
+                <option value="us_other">Other US</option>
+                <option value="tier1,tier2,us_other">All US + Relocation</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Min Fit</label>
+            <select id="gapFitFilter" class="filter-select">
+                <option value="">All</option>
+                <option value="85">Strong fit (85+)</option>
+                <option value="70">Good fit (70+)</option>
+                <option value="55">Stretch+ (55+)</option>
+                <option value="40">Reach+ (40+)</option>
+            </select>
+        </div>
+        <div class="filter-group filter-actions">
+            <button id="applyFilters" class="btn btn-primary">Apply</button>
+            <button id="clearFilters" class="btn btn-secondary">Clear</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Mobile Filter Bar ── -->
+<div class="mobile-filter-bar mobile-only">
+    <input type="text" id="mSearchInput" placeholder="Search jobs..." class="filter-input mobile-search-input">
+    <button id="mFilterToggle" class="btn btn-secondary mobile-filter-btn">Filters</button>
+</div>
+
+<!-- ── Mobile Filter Overlay ── -->
+<div class="mobile-filter-overlay" id="mFilterOverlay">
+    <div class="mobile-filter-panel">
+        <div class="mobile-filter-header">
+            <h3>Filters</h3>
+            <button class="modal-close" id="mFilterClose">&times;</button>
+        </div>
+        <div class="mobile-filter-body">
+            <div class="mf-group">
+                <label>Min Score</label>
+                <div class="range-wrap">
+                    <input type="range" id="mMinScore" min="0" max="100" value="0" class="filter-range">
+                    <span id="mMinScoreVal" class="range-val">0</span>
+                </div>
+            </div>
+            <div class="mf-group">
+                <label>Source</label>
+                <select id="mSourceFilter" class="filter-select">
+                    <option value="">All Sources</option>
+                    {% for s in sources %}
+                    <option value="{{ s }}">{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mf-group">
+                <label>Status</label>
+                <select id="mStatusFilter" class="filter-select">
+                    <option value="">All</option>
+                    <option value="new">New</option>
+                    <option value="saved">Saved</option>
+                    <option value="applied">Applied</option>
+                    <option value="interviewing">Interviewing</option>
+                    <option value="offered">Offered</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="skipped">Skipped</option>
+                <option value="expired">Expired</option>
+                </select>
+            </div>
+            <div class="mf-group">
+                <label>Location Tier</label>
+                <select id="mLocationTierFilter" class="filter-select">
+                    <option value="">All Locations</option>
+                    <option value="tier1">Local (SF/Bay Area) & Remote</option>
+                    <option value="tier2">Relocation (NY/Seattle/EU/etc.)</option>
+                    <option value="tier1,tier2">Local + Relocation</option>
+                    <option value="us_other">Other US</option>
+                    <option value="tier1,tier2,us_other">All US + Relocation</option>
+                </select>
+            </div>
+            <div class="mf-group">
+                <label>Salary Min ($)</label>
+                <input type="number" id="mSalaryMin" placeholder="e.g. 150000" class="filter-input" step="10000">
+            </div>
+            <div class="mf-group">
+                <label>Min Fit</label>
+                <select id="mGapFitFilter" class="filter-select">
+                    <option value="">All</option>
+                    <option value="85">Strong fit (85+)</option>
+                    <option value="70">Good fit (70+)</option>
+                    <option value="55">Stretch+ (55+)</option>
+                    <option value="40">Reach+ (40+)</option>
+                </select>
+            </div>
+        </div>
+        <div class="mobile-filter-actions">
+            <button id="mApplyFilters" class="btn btn-primary" style="flex:1">Apply Filters</button>
+            <button id="mClearFilters" class="btn btn-secondary">Clear All</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Mobile Sort & Count ── -->
+<div class="mobile-sort-bar mobile-only">
+    <span id="mJobCount" class="table-count"></span>
+    <button id="mNewTodayBtn" class="btn btn-quick-filter btn-sm" onclick="toggleNewToday()">New Today</button>
+    <select id="mSortBy" class="filter-select mobile-sort-select">
+        <option value="combined_score-desc">Combined (best)</option>
+        <option value="score-desc">Score (high)</option>
+        <option value="score-asc">Score (low)</option>
+        <option value="gap_fit_score-desc">Fit (high)</option>
+        <option value="posted_date-desc">Posted (newest)</option>
+        <option value="first_seen_date-desc">Found (newest)</option>
+        <option value="first_seen_date-asc">Found (oldest)</option>
+        <option value="salary_max-desc">Salary (high)</option>
+        <option value="company-asc">Company (A-Z)</option>
+    </select>
+</div>
+
+<!-- ── Quick Filters ── -->
+<div class="quick-filter-bar desktop-only">
+    <button id="newTodayBtn" class="quick-filter-btn" onclick="toggleNewToday()">New Today</button>
+    <button id="closingSoonBtn" class="quick-filter-btn" onclick="toggleClosingSoon()">&#9200; Closing Soon</button>
+    <button id="freshPostingsBtn" class="quick-filter-btn" onclick="toggleFreshPostings()">&#127793; Fresh Postings</button>
+    <button id="climateTechBtn" class="quick-filter-btn" onclick="toggleClimateTech()">&#127757; Climate Tech Only</button>
+    <button id="consultingBtn" class="quick-filter-btn" onclick="toggleConsulting()">&#128188; Consulting Only</button>
+    <button id="showExpiredBtn" class="quick-filter-btn show-expired" onclick="toggleShowExpired()">Show Expired</button>
+</div>
+
+<!-- ── Desktop Table ── -->
+<div class="card desktop-only">
+    <div class="table-header">
+        <span id="jobCount" class="table-count"></span>
+        <div class="pagination" id="pagination"></div>
+    </div>
+    <table class="data-table" id="jobsTable">
+        <thead>
+            <tr>
+                <th class="sortable" data-sort="combined_score">Combined</th>
+                <th class="sortable" data-sort="score">Score</th>
+                <th class="sortable" data-sort="gap_fit_score">Fit</th>
+                <th class="sortable" data-sort="title">Title</th>
+                <th class="sortable" data-sort="company">Company</th>
+                <th>Location</th>
+                <th class="sortable" data-sort="salary_max">Salary</th>
+                <th class="sortable" data-sort="source">Source</th>
+                <th>Urgency</th>
+                <th class="sortable" data-sort="first_seen_date">Found</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="jobsBody">
+            <tr><td colspan="11" class="loading">Loading jobs...</td></tr>
+        </tbody>
+    </table>
+    <div class="pagination" id="paginationBottom"></div>
+</div>
+
+<!-- ── Mobile Card List ── -->
+<div class="mobile-job-cards mobile-only" id="mobileJobCards">
+    <div class="loading">Loading jobs...</div>
+</div>
+<div class="mobile-load-more mobile-only" id="mobileLoadMore" style="display:none">
+    <button id="loadMoreBtn" class="btn btn-secondary mobile-load-more-btn">Load More</button>
+</div>
+
+<!-- Job Detail Modal -->
+<div class="modal-overlay" id="jobModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <button class="modal-close" id="modalClose">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    initJobBrowser();
+});
+</script>
+{% endblock %}

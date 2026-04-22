@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="metric-cards">
+    <div class="metric-card">
+        <div class="metric-value">{{ stats.total_jobs }}</div>
+        <div class="metric-label">Relevant Jobs (60+)</div>
+    </div>
+    <div class="metric-card accent">
+        <div class="metric-value">{{ stats.new_today }}</div>
+        <div class="metric-label">New Today</div>
+    </div>
+    <div class="metric-card success">
+        <div class="metric-value">{{ stats.new_week }}</div>
+        <div class="metric-label">New This Week</div>
+    </div>
+    <div class="metric-card warning">
+        <div class="metric-value">{{ stats.posted_week }}</div>
+        <div class="metric-label">Posted This Week</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-value">{{ stats.average_score }}</div>
+        <div class="metric-label">Average Score</div>
+    </div>
+    <div class="metric-card success">
+        <div class="metric-value">{{ stats.top_score }}</div>
+        <div class="metric-label">Top Score</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-value">{{ stats.dupes_merged }}</div>
+        <div class="metric-label">Duplicates Merged</div>
+    </div>
+    <div class="metric-card accent">
+        <div class="metric-value">{{ stats.multi_source }}</div>
+        <div class="metric-label">Multi-Source Jobs</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-value">{{ stats.expired_count }}</div>
+        <div class="metric-label">Expired</div>
+    </div>
+</div>
+
+<div class="dashboard-body">
+    <div class="card chart-card">
+        <h3>Score Distribution</h3>
+        <canvas id="scoreChart"></canvas>
+    </div>
+    <div class="card chart-card">
+        <h3>Jobs by Source</h3>
+        <canvas id="sourceChart"></canvas>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:0">
+    <h3 style="margin:0 0 8px;font-size:0.85rem">Top 10 Companies</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Jobs</th>
+                <th>Avg Score</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in stats.top_companies %}
+            <tr>
+                <td><a href="#" class="company-name-link" onclick="openCompanyDetail('{{ c.company }}'); return false">{{ c.company }}</a></td>
+                <td class="num">{{ c.count }}</td>
+                <td class="num">{{ c.avg_score }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const scoreDist = {{ stats.score_distribution | tojson }};
+    const bySource = {{ stats.by_source | tojson }};
+
+    initScoreChart('scoreChart', scoreDist);
+    initSourceChart('sourceChart', bySource);
+});
+</script>
+{% endblock %}

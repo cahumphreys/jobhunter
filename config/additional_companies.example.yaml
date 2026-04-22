@@ -1,0 +1,41 @@
+# Companies not reachable via scrapeable ATS.
+# These use Workday, iCIMS, Taleo, or custom career sites — JobHunter
+# tracks them via SerpAPI site-scoped queries instead (rotated across
+# the month to stay within free-tier budgets).
+#
+# Copy to config/additional_companies.yaml and customize.
+
+search_monitored:
+  workday:
+    - name: "ServiceNow"
+      careers_url: "https://careers.servicenow.com"
+      category: "Enterprise SaaS"
+    - name: "Zoom"
+      careers_url: "https://careers.zoom.us"
+      category: "Enterprise SaaS"
+    - name: "HubSpot"
+      careers_url: "https://www.hubspot.com/careers"
+      category: "Enterprise SaaS"
+    - name: "CrowdStrike"
+      careers_url: "https://www.crowdstrike.com/careers"
+      category: "Cybersecurity"
+
+  icims:
+    - name: "DoorDash"
+      careers_url: "https://careers.doordash.com"
+      category: "Consumer/Marketplace"
+    - name: "Snap"
+      careers_url: "https://careers.snap.com"
+      category: "Consumer/Marketplace"
+
+  custom:
+    - name: "Wiz"
+      careers_url: "https://www.wiz.io/careers"
+      category: "Cybersecurity"
+    - name: "Retool"
+      careers_url: "https://retool.com/careers"
+      category: "Enterprise SaaS"
+
+  # Companies that are acquired, shut down, or paused hiring.
+  # Kept here so the discovery strategies don't keep re-adding them.
+  inactive: []
