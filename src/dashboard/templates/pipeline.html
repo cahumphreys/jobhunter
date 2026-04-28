@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}JobHunter — Pipeline Analytics{% endblock %}
+{% block page_title %}Pipeline Analytics{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Funnel</h2>
+    {% set funnel = data.funnel %}
+    {% set funnel_max = (funnel.values()|max) or 1 %}
+    {% set saved = funnel.get('saved', 0) %}
+    {% set applied = funnel.get('applied', 0) %}
+    {% set screening = funnel.get('screening', 0) %}
+    {% set interviewing = funnel.get('interviewing', 0) %}
+    {% set offer = funnel.get('offer', 0) %}
+    {% set accepted = funnel.get('accepted', 0) %}
+    <div class="funnel-chart">
+        {% for label, n, prev in [
+            ('Saved', saved, None),
+            ('Applied', applied, saved),
+            ('Screening', screening, applied),
+            ('Interviewing', interviewing, screening),
+            ('Offer', offer, interviewing),
+            ('Accepted', accepted, offer),
+        ] %}
+        <div class="funnel-row {% if n == 0 %}empty{% endif %}">
+            <div class="funnel-label">{{ label }}</div>
+            <div class="funnel-bar">
+                <div class="funnel-bar-fill" style="width: {{ ((n / funnel_max) * 100)|round(0, 'floor') if n else 100 }}%">
+                    {{ n if n else '0' }}
+                </div>
+            </div>
+            <div class="funnel-conv">
+                {% if prev is not none %}
+                    {% if prev > 0 %}{{ ((n / prev) * 100)|round(0, 'floor') }}%{% else %}—{% endif %}
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <p class="text-muted" style="font-size:13px">
+        Numbers reflect the current state of each row, not lifetime cumulative counts.
+        A role moved from Applied → Screening shows in Screening only.
+    </p>
+</div>
+
+<div class="card-row">
+    <div class="card">
+        <h2>Why I withdrew</h2>
+        {% if data.withdraw_reasons %}
+        {% set wd_max = (data.withdraw_reasons | map(attribute='count') | max) or 1 %}
+        <ul class="reason-list">
+            {% for r in data.withdraw_reasons %}
+            <li>
+                <span class="reason-name">{{ r.label }}</span>
+                <div class="reason-bar"><div class="reason-bar-fill" style="width: {{ (r.count / wd_max * 100)|round(0, 'floor') }}%"></div></div>
+                <span class="reason-count">{{ r.count }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% set top = data.withdraw_reasons[0] %}
+        {% set total_wd = data.withdraw_reasons | sum(attribute='count') %}
+        {% if total_wd >= 3 and top.count / total_wd >= 0.5 %}
+        <div class="alert">
+            <strong>Pattern:</strong> {{ top.count }}/{{ total_wd }} withdrawals were "{{ top.label }}".
+            {% if top.code == 'comp_too_low' %}Consider raising target company tier or revisiting comp expectations.
+            {% elif top.code == 'role_scope_mismatch' %}Consider tightening domain signals in `config/profile.yaml`.
+            {% elif top.code == 'ethics' %}Consider expanding `blocked_companies` in profile.yaml.
+            {% elif top.code == 'location_mismatch' %}Revisit `location.tier_*` in profile.yaml.
+            {% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <p class="text-muted" style="font-size:13px">No withdrawals yet.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Why I was rejected</h2>
+        {% if data.rejection_reasons %}
+        {% set rj_max = (data.rejection_reasons | map(attribute='count') | max) or 1 %}
+        <ul class="reason-list">
+            {% for r in data.rejection_reasons %}
+            <li>
+                <span class="reason-name">{{ r.label }}</span>
+                <div class="reason-bar"><div class="reason-bar-fill" style="width: {{ (r.count / rj_max * 100)|round(0, 'floor') }}%"></div></div>
+                <span class="reason-count">{{ r.count }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% set top = data.rejection_reasons[0] %}
+        {% set total_rj = data.rejection_reasons | sum(attribute='count') %}
+        {% if total_rj >= 3 and top.count / total_rj >= 0.5 %}
+        <div class="alert">
+            <strong>Pattern:</strong> {{ top.count }}/{{ total_rj }} rejections were "{{ top.label }}".
+            {% if top.code == 'after_application' %}Resume / positioning may need work — application is reaching the bin without a screen.
+            {% elif top.code == 'after_interview' %}Interview prep / fit signals may need work.
+            {% elif top.code == 'no_response' %}Application channel may be wrong — try referrals or recruiter outreach.
+            {% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <p class="text-muted" style="font-size:13px">No rejections logged yet.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Time in stage</h2>
+    {% if data.avg_days_in_stage %}
+    <table class="data-table">
+        <thead><tr><th>Stage</th><th>Avg days in stage</th><th>Currently here</th></tr></thead>
+        <tbody>
+            {% for status, info in data.avg_days_in_stage.items() %}
+            <tr>
+                <td>{{ status_labels.get(status, status) }}</td>
+                <td>{{ info.avg_days }} days</td>
+                <td>{{ info.n }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    {% if data.stuck_jobs %}
+    <h3 style="margin-top:18px">Stuck >{{ data.stuck_threshold_days }} days — worth a follow-up?</h3>
+    <ul class="stuck-list">
+        {% for j in data.stuck_jobs %}
+        <li>
+            <span class="stuck-days">{{ j.days }}d</span>
+            in <strong>{{ status_labels.get(j.status, j.status) }}</strong> ·
+            <a href="#" onclick="openJobDetail('{{ j.job_id }}'); return false">{{ j.title }}</a> @ {{ j.company }}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+
+<!-- Job Detail Modal -->
+<div class="modal-overlay" id="jobModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modalTitle"></h2>
+            <button class="modal-close" id="modalClose">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', initModal);
+</script>
+{% endblock %}

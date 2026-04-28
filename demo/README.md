@@ -1,17 +1,30 @@
 # Demo data
 
-Ten hand-crafted sample jobs spanning the interesting cases:
+Ten hand-crafted sample jobs spanning the interesting cases — including
+tracker statuses across the active pipeline, withdrawn, and rejected
+buckets so the analytics page has something meaningful to render.
 
-- Pure AP (demo-001) — Strong fit, Tier 1 core domain
-- Finance Transformation (demo-002) — Strong fit, Tier 1 aspirational
-- **FP&A Manager (demo-003)** — High rank but **fit 58** due to Tier 4 FP&A sub-specialty gap
-- Procurement Ops (demo-004) — Tier 2 cap at 85
-- **Technical Accounting (demo-005)** — Fit 45, Tier 4 gap
-- Head of Finance Ops (demo-006) — Dream role, fit 91
-- Treasury Analyst (demo-007) — Fit 50, Tier 4 gap (-25 penalty)
-- Finance Systems & AI (demo-008) — Strong Transformation/PMO
-- Strategic Sourcing (demo-009) — Tier 3 adjacent, fit 62
-- Shared Services Director (demo-010) — Strong Transformation fit
+## Job list
+
+| ID | Role | Tier signal | Status | Reason |
+|---|---|---|---|---|
+| 001 | AP Operations Sr Mgr  | T1 core domain          | applied      | — |
+| 002 | Finance Transformation | T1 aspirational         | interviewing | — |
+| 003 | FP&A Manager           | **T4 FP&A primary gap** | withdrew     | comp_too_low |
+| 004 | Procurement Operations | T2 capped at 85         | screening    | — |
+| 005 | Technical Accounting   | T4 explicit gap         | withdrew     | role_scope_mismatch |
+| 006 | Head of Finance Ops    | T1 dream role           | saved        | — |
+| 007 | Treasury Analyst       | T4 explicit gap         | rejected     | after_application |
+| 008 | Finance Systems & AI   | T1 transformation       | saved        | — |
+| 009 | Strategic Sourcing     | T3 adjacent             | withdrew     | comp_too_low |
+| 010 | Shared Services Director | T1 transformation     | applied      | — |
+
+That distribution makes the analytics page render:
+- **Funnel** with non-zero counts at saved/applied/screening/interviewing
+- **Why I withdrew** showing 2× comp_too_low, 1× role_scope_mismatch
+- **Pattern alert** ("2 of 3 withdrawals were comp_too_low") fires
+- **Why I was rejected** showing 1× after_application
+- **Time in stage** populated from `status_updated_date`
 
 ## Loading
 
@@ -25,5 +38,11 @@ existing rows get refreshed, nothing duplicated.
 
 ## Regenerating
 
-Edit `demo/sample_jobs.json` — it's plain JSON. Fields match the `jobs`
-table schema defined in `src/database.py`.
+Edit `demo/sample_jobs.json` — plain JSON. Fields match the `jobs`
+table schema defined in `src/database.py`. Tracker fields
+(`status`, `tracker_reason`, `tracker_notes`, `status_updated_date`)
+are optional; omit them and the row defaults to `new`.
+
+The reason vocabulary is enforced — `tracker_reason` must match a key
+in `src/tracker_taxonomy.py::WITHDREW_REASONS` or `REJECTED_REASONS`
+for the matching status, otherwise the row will load with `tracker_reason = NULL`.

@@ -42,8 +42,9 @@ def main() -> int:
                     score, gap_fit_score, gap_fit_data,
                     salary_min, salary_max,
                     posted_date, first_seen_date, last_seen_date,
-                    scope_type, scope_confidence, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    scope_type, scope_confidence, status,
+                    tracker_reason, tracker_notes, status_updated_date
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
                     title           = excluded.title,
                     company         = excluded.company,
@@ -59,7 +60,11 @@ def main() -> int:
                     posted_date     = excluded.posted_date,
                     last_seen_date  = excluded.last_seen_date,
                     scope_type      = excluded.scope_type,
-                    scope_confidence= excluded.scope_confidence
+                    scope_confidence= excluded.scope_confidence,
+                    status              = excluded.status,
+                    tracker_reason      = excluded.tracker_reason,
+                    tracker_notes       = excluded.tracker_notes,
+                    status_updated_date = excluded.status_updated_date
                 """,
                 (
                     row["job_id"], row["title"], row["company"],
@@ -71,6 +76,9 @@ def main() -> int:
                     row.get("posted_date"), today, today,
                     row.get("scope_type"), row.get("scope_confidence"),
                     row.get("status", "new"),
+                    row.get("tracker_reason"),
+                    row.get("tracker_notes"),
+                    row.get("status_updated_date"),
                 ),
             )
         db.conn.commit()

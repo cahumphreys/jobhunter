@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jobhunter-v26';
+const CACHE_NAME = 'jobhunter-v27';
 const STATIC_ASSETS = [
   '/',
   '/static/css/style.css',

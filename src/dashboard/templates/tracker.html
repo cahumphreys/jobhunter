@@ -4,97 +4,174 @@
 
 {% block content %}
 <div class="tracker-stats">
-    {% for status, count in counts.items() %}
+    {% for status in active_columns + closed_columns + passive_columns %}
+    {% set count = counts.get(status, 0) %}
+    {% if count > 0 %}
     <div class="tracker-stat">
-        <span class="status-badge status-{{ status }}">{{ status }}</span>
+        <span class="status-badge status-{{ status }}">{{ status_labels.get(status, status) }}</span>
         <span class="tracker-stat-count">{{ count }}</span>
     </div>
+    {% endif %}
     {% endfor %}
+    <a href="/analytics/pipeline" class="tracker-analytics-link">📊 Pipeline analytics →</a>
 </div>
 
-<!-- ── Desktop Kanban ── -->
-<div class="kanban-board desktop-only">
-    {% for status in ['saved', 'applied', 'interviewing', 'offered', 'rejected'] %}
+{# ── helper macro: card ── #}
+{% macro card(job, mobile=False) %}
+{% set rs = (job.tracker_reason or '') %}
+{% set reason_label = '' %}
+{% if rs and job.status == 'withdrew' %}
+    {% set reason_label = withdraw_reasons.get(rs, rs) %}
+{% elif rs and job.status == 'rejected' %}
+    {% set reason_label = rejected_reasons.get(rs, rs) %}
+{% endif %}
+{% if mobile %}
+<div class="mobile-job-card" onclick="openJobDetail('{{ job.job_id }}')">
+    <div class="mjc-top">
+        <span class="mjc-score score-circle score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
+        <span class="mjc-title">{{ job.title }}</span>
+    </div>
+    <div class="mjc-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a> - {{ job.location[:30] }}</div>
+    {% if reason_label %}
+    <div class="tracker-reason-tag">{{ status_labels.get(job.status, job.status) }} · {{ reason_label }}</div>
+    {% endif %}
+    <div class="mjc-bottom">
+        {% if job.salary_max %}
+        <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
+        {% else %}
+        <span class="mjc-no-salary">Not listed</span>
+        {% endif %}
+        {% if job.url %}
+        <a href="{{ job.url }}" target="_blank" class="kanban-card-link" onclick="event.stopPropagation()">Open &rarr;</a>
+        {% endif %}
+    </div>
+    {% if job.may_be_expired %}
+    <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
+    {% endif %}
+</div>
+{% else %}
+<div class="kanban-card" draggable="true"
+     data-job-id="{{ job.job_id }}"
+     ondragstart="handleDragStart(event)">
+    <div class="kanban-card-score">
+        <span class="score-badge score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
+    </div>
+    <div class="kanban-card-title" onclick="openJobDetail('{{ job.job_id }}')">{{ job.title }}</div>
+    <div class="kanban-card-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a></div>
+    <div class="kanban-card-meta">
+        <span>{{ job.location[:30] }}</span>
+        {% if job.salary_max %}
+        <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
+        {% endif %}
+    </div>
+    {% if reason_label %}
+    <div class="tracker-reason-tag">{{ reason_label }}</div>
+    {% endif %}
+    {% if job.url %}
+    <a href="{{ job.url }}" target="_blank" class="kanban-card-link">Open Listing &rarr;</a>
+    {% endif %}
+    {% if job.may_be_expired %}
+    <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
+    {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<!-- ── Desktop: Active Pipeline ── -->
+<div class="desktop-only">
+<div class="tracker-section-label">Active Pipeline</div>
+<div class="kanban-board">
+    {% for status in active_columns %}
     <div class="kanban-column" data-status="{{ status }}">
         <div class="kanban-header kanban-header-{{ status }}">
-            <h3>{{ status|capitalize }}</h3>
+            <h3>{{ status_labels.get(status, status) }}</h3>
             <span class="kanban-count">{{ groups[status]|length }}</span>
         </div>
         <div class="kanban-cards" data-status="{{ status }}"
              ondragover="event.preventDefault(); this.classList.add('drag-over')"
              ondragleave="this.classList.remove('drag-over')"
              ondrop="handleDrop(event, '{{ status }}')">
-            {% for job in groups[status] %}
-            <div class="kanban-card" draggable="true"
-                 data-job-id="{{ job.job_id }}"
-                 ondragstart="handleDragStart(event)">
-                <div class="kanban-card-score">
-                    <span class="score-badge score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
-                </div>
-                <div class="kanban-card-title" onclick="openJobDetail('{{ job.job_id }}')">{{ job.title }}</div>
-                <div class="kanban-card-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a></div>
-                <div class="kanban-card-meta">
-                    <span>{{ job.location[:30] }}</span>
-                    {% if job.salary_max %}
-                    <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
-                    {% endif %}
-                </div>
-                {% if job.url %}
-                <a href="{{ job.url }}" target="_blank" class="kanban-card-link">Open Listing &rarr;</a>
-                {% endif %}
-                {% if job.may_be_expired %}
-                <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
-                {% endif %}
-            </div>
-            {% endfor %}
-            {% if not groups[status] %}
-            <div class="kanban-empty">Drag jobs here</div>
-            {% endif %}
+            {% for job in groups[status] %}{{ card(job) }}{% endfor %}
+            {% if not groups[status] %}<div class="kanban-empty">Drag jobs here</div>{% endif %}
         </div>
     </div>
     {% endfor %}
 </div>
 
-<!-- ── Mobile Accordion Tracker ── -->
+<!-- ── Desktop: Closed (collapsible) ── -->
+<details class="tracker-closed-section">
+    <summary class="tracker-section-label">
+        Closed
+        <span class="tracker-section-meta">
+            {{ counts.get('withdrew', 0) }} withdrawn · {{ counts.get('rejected', 0) }} rejected · {{ counts.get('monitoring', 0) + counts.get('not_interested', 0) }} passive
+        </span>
+    </summary>
+    <div class="kanban-board">
+        {% for status in closed_columns + passive_columns %}
+        <div class="kanban-column" data-status="{{ status }}">
+            <div class="kanban-header kanban-header-{{ status }}">
+                <h3>{{ status_labels.get(status, status) }}</h3>
+                <span class="kanban-count">{{ groups[status]|length }}</span>
+            </div>
+            <div class="kanban-cards" data-status="{{ status }}"
+                 ondragover="event.preventDefault(); this.classList.add('drag-over')"
+                 ondragleave="this.classList.remove('drag-over')"
+                 ondrop="handleDrop(event, '{{ status }}')">
+                {% for job in groups[status] %}{{ card(job) }}{% endfor %}
+                {% if not groups[status] %}<div class="kanban-empty">Drag jobs here</div>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</details>
+</div>  {# /desktop-only wrapper #}
+
+<!-- ── Mobile Accordion ── -->
 <div class="mobile-tracker mobile-only">
-    {% for status in ['saved', 'applied', 'interviewing', 'offered', 'rejected'] %}
+    {% for status in active_columns + closed_columns + passive_columns %}
+    {% if groups[status] %}
     <div class="mobile-tracker-section">
         <button class="mobile-tracker-header kanban-header-{{ status }}" onclick="toggleTrackerSection(this)">
             <span class="mobile-tracker-title">
-                <h3>{{ status|capitalize }}</h3>
+                <h3>{{ status_labels.get(status, status) }}</h3>
                 <span class="kanban-count">{{ groups[status]|length }}</span>
             </span>
             <span class="mobile-tracker-chevron">&#9660;</span>
         </button>
         <div class="mobile-tracker-cards" style="display:none">
-            {% for job in groups[status] %}
-            <div class="mobile-job-card" onclick="openJobDetail('{{ job.job_id }}')">
-                <div class="mjc-top">
-                    <span class="mjc-score score-circle score-{{ 'high' if job.score >= 75 else ('mid' if job.score >= 50 else 'low') }}">{{ job.score }}</span>
-                    <span class="mjc-title">{{ job.title }}</span>
-                </div>
-                <div class="mjc-company"><a href="#" class="company-name-link" onclick="event.stopPropagation(); openCompanyDetail('{{ job.company }}'); return false">{{ job.company }}</a> - {{ job.location[:30] }}</div>
-                <div class="mjc-bottom">
-                    {% if job.salary_max %}
-                    <span class="salary-tag">${{ (job.salary_max / 1000)|int }}K</span>
-                    {% else %}
-                    <span class="mjc-no-salary">Not listed</span>
-                    {% endif %}
-                    {% if job.url %}
-                    <a href="{{ job.url }}" target="_blank" class="kanban-card-link" onclick="event.stopPropagation()">Open &rarr;</a>
-                    {% endif %}
-                </div>
-                {% if job.may_be_expired %}
-                <div class="tracker-expired-warning">&#9888;&#65039; This posting may have been removed</div>
-                {% endif %}
-            </div>
-            {% endfor %}
-            {% if not groups[status] %}
-            <div class="kanban-empty">No jobs in this stage</div>
-            {% endif %}
+            {% for job in groups[status] %}{{ card(job, mobile=True) }}{% endfor %}
         </div>
     </div>
+    {% endif %}
     {% endfor %}
+</div>
+
+<!-- Reason capture modal (opens when dragging a card to a closed column) -->
+<div class="modal-overlay" id="reasonModal">
+    <div class="modal modal-narrow">
+        <div class="modal-header">
+            <h2 id="reasonModalTitle">Why are you withdrawing?</h2>
+            <button class="modal-close" onclick="closeReasonModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="reasonForm" onsubmit="submitReason(event)">
+                <input type="hidden" id="reasonJobId" value="">
+                <input type="hidden" id="reasonStatus" value="">
+                <div class="form-group">
+                    <label>Reason</label>
+                    <select id="reasonCode" required></select>
+                </div>
+                <div class="form-group">
+                    <label>Notes (optional)</label>
+                    <textarea id="reasonNotes" rows="3" placeholder="Compensation insufficient to justify relocation, etc."></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeReasonModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <!-- Job Detail Modal -->
@@ -113,7 +190,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     initModal();
-    // Auto-expand first non-empty section on mobile
     var sections = document.querySelectorAll('.mobile-tracker-section');
     for (var i = 0; i < sections.length; i++) {
         var cards = sections[i].querySelector('.mobile-tracker-cards');
@@ -135,6 +211,79 @@ function toggleTrackerSection(btn) {
         cards.style.display = 'none';
         chevron.style.transform = 'rotate(-90deg)';
     }
+}
+
+// Reason vocabularies (server-injected to avoid round-trip on each drag)
+const REASON_VOCAB = {
+    withdrew: {{ withdraw_reasons|tojson }},
+    rejected: {{ rejected_reasons|tojson }},
+};
+
+function openReasonModal(jobId, status) {
+    document.getElementById('reasonJobId').value = jobId;
+    document.getElementById('reasonStatus').value = status;
+    document.getElementById('reasonModalTitle').textContent =
+        status === 'withdrew' ? 'Why are you withdrawing?' : 'Why was this rejected?';
+    var sel = document.getElementById('reasonCode');
+    sel.innerHTML = '';
+    var vocab = REASON_VOCAB[status] || {};
+    for (var k in vocab) {
+        var opt = document.createElement('option');
+        opt.value = k; opt.textContent = vocab[k];
+        sel.appendChild(opt);
+    }
+    document.getElementById('reasonNotes').value = '';
+    document.getElementById('reasonModal').classList.add('open');
+}
+
+function closeReasonModal() {
+    document.getElementById('reasonModal').classList.remove('open');
+}
+
+function submitReason(event) {
+    event.preventDefault();
+    var jobId = document.getElementById('reasonJobId').value;
+    var status = document.getElementById('reasonStatus').value;
+    var reason = document.getElementById('reasonCode').value;
+    var notes  = document.getElementById('reasonNotes').value;
+    fetch('/jobs/' + jobId + '/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: status, reason: reason, notes: notes })
+    }).then(r => r.json()).then(data => {
+        if (data.error) {
+            alert('Error: ' + data.error);
+            return;
+        }
+        closeReasonModal();
+        window.location.reload();
+    }).catch(err => alert('Network error: ' + err));
+}
+
+// Override default drop handler so closed-status drops capture a reason
+const CLOSED_REASON_STATUSES = new Set(['withdrew', 'rejected']);
+function handleDrop(event, status) {
+    event.preventDefault();
+    document.querySelectorAll('.kanban-cards').forEach(c => c.classList.remove('drag-over'));
+    var jobId = event.dataTransfer.getData('text/plain');
+    if (!jobId) return;
+    if (CLOSED_REASON_STATUSES.has(status)) {
+        openReasonModal(jobId, status);
+        return;
+    }
+    fetch('/jobs/' + jobId + '/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: status })
+    }).then(r => r.json()).then(data => {
+        if (data.error) { alert('Error: ' + data.error); return; }
+        window.location.reload();
+    });
+}
+
+function handleDragStart(event) {
+    event.dataTransfer.setData('text/plain', event.currentTarget.dataset.jobId);
+    event.dataTransfer.effectAllowed = 'move';
 }
 </script>
 {% endblock %}

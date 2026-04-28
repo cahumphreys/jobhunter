@@ -43,7 +43,13 @@ def main():
         shot(page, OUT / "03-jobs-fresh-filter.png")
         page.click("#freshPostingsBtn")  # toggle off
 
-        # 04 — Gap-fit breakdown on the FP&A demo role (Tier 4 penalty)
+        # 04 — Gap-fit breakdown on the FP&A demo role (Tier 4 penalty).
+        # The FP&A demo role is now `withdrew`, so it's hidden by the default
+        # "active pipeline only" filter — switch to All before clicking it.
+        page.locator("#statusFilter").select_option("")
+        page.locator("#applyFilters").click()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(800)
         page.locator("#jobsBody a.job-title-link", has_text="FP&A Manager").first.click()
         page.wait_for_function("document.querySelector('#jobModal').classList.contains('open')", timeout=6000)
         page.wait_for_function("document.querySelector('#modalBody')?.textContent?.length > 500", timeout=6000)
@@ -61,10 +67,31 @@ def main():
         page.wait_for_timeout(700)
         shot(page, OUT / "05-job-detail-ap-leader-100fit.png", full_page=False)
 
-        # 06 — Tracker (direct nav bypasses the open modal)
+        # 06 — Tracker (kanban v2 with active pipeline + collapsed closed section)
         page.goto(f"{BASE}/tracker", wait_until="networkidle")
         page.wait_for_timeout(1200)
+        # Expand the closed section so the Withdrawn/Rejected columns are visible
+        page.evaluate("document.querySelectorAll('details.tracker-closed-section').forEach(d => d.open = true)")
+        page.wait_for_timeout(400)
         shot(page, OUT / "07-application-tracker.png", full_page=True)
+
+        # 06b — Pipeline analytics (funnel + reason breakdowns)
+        page.goto(f"{BASE}/analytics/pipeline", wait_until="networkidle")
+        page.wait_for_timeout(1500)
+        shot(page, OUT / "07b-pipeline-analytics.png", full_page=True)
+
+        # 06c — Job detail showing tracker history (the FP&A withdrawn row)
+        page.goto(f"{BASE}/jobs", wait_until="networkidle")
+        page.wait_for_timeout(1200)
+        # The default filter is "active pipeline only" — switch to All so withdrawn shows up
+        page.locator("#statusFilter").select_option("")
+        page.locator("#applyFilters").click()
+        page.wait_for_timeout(1500)
+        page.locator("#jobsBody a.job-title-link", has_text="FP&A Manager").first.click()
+        page.wait_for_function("document.querySelector('#jobModal').classList.contains('open')", timeout=6000)
+        page.wait_for_function("document.querySelector('#modalBody')?.textContent?.length > 500", timeout=6000)
+        page.wait_for_timeout(600)
+        shot(page, OUT / "07c-job-detail-tracker-history.png", full_page=False)
 
         # 07 — Salary Intel
         page.goto(f"{BASE}/salary", wait_until="networkidle")

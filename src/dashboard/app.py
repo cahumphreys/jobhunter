@@ -147,23 +147,87 @@ def create_app():
 
     @app.route("/jobs/<job_id>/status", methods=["POST"])
     def update_status(job_id):
-        data = request.get_json()
-        if not data or "status" not in data:
+        """Update a job's tracker status, with optional reason + notes.
+
+        Body: {"status": "withdrew", "reason": "comp_too_low", "notes": "…"}
+        Reason is required when moving to withdrew/rejected, ignored otherwise.
+        """
+        from src.tracker_taxonomy import STATUS_REASONS, normalize_status
+
+        data = request.get_json() or {}
+        status = data.get("status")
+        if not status:
             return jsonify({"error": "Missing status"}), 400
+        norm = normalize_status(status)
+        reason = (data.get("reason") or "").strip() or None
+        notes = (data.get("notes") or "").strip() or None
+        # If the new status is one that requires a reason, enforce it
+        if norm in STATUS_REASONS and not reason:
+            return jsonify({
+                "error": f"status '{norm}' requires a reason",
+                "valid_reasons": list(STATUS_REASONS[norm].keys()),
+            }), 400
         with Database() as db:
-            result = db.update_job_status(job_id, data["status"])
+            result = db.update_job_status(job_id, norm, reason=reason, notes=notes)
         if not result:
-            return jsonify({"error": "Invalid status or job not found"}), 400
+            return jsonify({"error": "Invalid status/reason or job not found"}), 400
         return jsonify(result)
 
     # ── Tracker ──
 
     @app.route("/tracker")
     def tracker():
+        from src.tracker_taxonomy import (
+            KANBAN_ACTIVE_COLUMNS, KANBAN_CLOSED_COLUMNS, KANBAN_PASSIVE_COLUMNS,
+            STATUS_LABELS, WITHDREW_REASONS, REJECTED_REASONS,
+        )
         with Database() as db:
             groups = db.get_jobs_by_status()
             counts = {k: len(v) for k, v in groups.items()}
-        return render_template("tracker.html", page="tracker", groups=groups, counts=counts)
+        return render_template(
+            "tracker.html", page="tracker",
+            groups=groups, counts=counts,
+            active_columns=KANBAN_ACTIVE_COLUMNS,
+            closed_columns=KANBAN_CLOSED_COLUMNS,
+            passive_columns=KANBAN_PASSIVE_COLUMNS,
+            status_labels=STATUS_LABELS,
+            withdraw_reasons=WITHDREW_REASONS,
+            rejected_reasons=REJECTED_REASONS,
+        )
+
+    @app.route("/api/tracker/taxonomy")
+    def api_tracker_taxonomy():
+        """Expose the status + reason taxonomy to the dashboard JS."""
+        from src.tracker_taxonomy import (
+            ACTIVE_STATUSES, CLOSED_USER_STATUSES, CLOSED_COMPANY_STATUSES,
+            PASSIVE_STATUSES, STATUS_LABELS, WITHDREW_REASONS, REJECTED_REASONS,
+        )
+        return jsonify({
+            "active": list(ACTIVE_STATUSES),
+            "closed_user": list(CLOSED_USER_STATUSES),
+            "closed_company": list(CLOSED_COMPANY_STATUSES),
+            "passive": list(PASSIVE_STATUSES),
+            "labels": STATUS_LABELS,
+            "reasons": {
+                "withdrew": WITHDREW_REASONS,
+                "rejected": REJECTED_REASONS,
+            },
+        })
+
+    @app.route("/analytics/pipeline")
+    def pipeline_analytics():
+        from src.tracker_taxonomy import STATUS_LABELS
+        with Database() as db:
+            data = db.get_pipeline_analytics()
+        return render_template(
+            "pipeline.html", page="pipeline", data=data,
+            status_labels=STATUS_LABELS,
+        )
+
+    @app.route("/api/analytics/pipeline")
+    def api_pipeline_analytics():
+        with Database() as db:
+            return jsonify(db.get_pipeline_analytics())
 
     # ── Salary Intelligence ──
 

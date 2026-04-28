@@ -619,8 +619,10 @@ li.gf-stretch { color: #c2410c; }
 /* ── Kanban ── */
 .kanban-board {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 16px;
+    /* auto-fit so the 6-col active pipeline + 4-col closed section both
+       lay out cleanly without a hardcoded count */
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
     min-height: 500px;
 }
 
@@ -1924,3 +1926,205 @@ table.desktop-only, .data-table.desktop-only { display: table; }
 .loc-intl-ok { color: #6b7280; }    /* gray — developed intl */
 .loc-intl-other { color: #d97706; } /* amber — non-preferred intl */
 .loc-tier3 { color: #dc2626; }      /* red — excluded */
+
+/* ── Tracker v2: tiered statuses + reason capture ── */
+
+.kanban-header-screening   { background: #e0e7ff; border-bottom-color: #6366f1; }
+.kanban-header-screening h3{ color: #4338ca; }
+.kanban-header-offer       { background: var(--success-light); border-bottom-color: var(--success); }
+.kanban-header-offer h3    { color: #15803d; }
+.kanban-header-accepted    { background: #d1fae5; border-bottom-color: #059669; }
+.kanban-header-accepted h3 { color: #065f46; }
+.kanban-header-withdrew    { background: #fef3c7; border-bottom-color: #d97706; }
+.kanban-header-withdrew h3 { color: #92400e; }
+.kanban-header-monitoring  { background: #f3f4f6; border-bottom-color: #6b7280; }
+.kanban-header-monitoring h3 { color: #4b5563; }
+.kanban-header-not_interested  { background: #f3f4f6; border-bottom-color: #6b7280; }
+.kanban-header-not_interested h3 { color: #4b5563; }
+
+.status-screening      { background: #e0e7ff; color: #4338ca; }
+.status-offer          { background: var(--success-light); color: #15803d; }
+.status-accepted       { background: #d1fae5; color: #065f46; }
+.status-withdrew       { background: #fef3c7; color: #92400e; }
+.status-monitoring     { background: #f3f4f6; color: #4b5563; }
+.status-not_interested { background: #f3f4f6; color: #4b5563; }
+
+.tracker-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin: 24px 0 8px;
+}
+.tracker-section-meta {
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    margin-left: 8px;
+    color: var(--text-muted);
+}
+.tracker-closed-section {
+    margin-top: 16px;
+}
+.tracker-closed-section > summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: revert;
+}
+.tracker-closed-section > summary:hover {
+    color: var(--accent);
+}
+
+.tracker-reason-tag {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #92400e;
+    background: #fef3c7;
+    border-radius: 10px;
+}
+
+.tracker-analytics-link {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--accent);
+    text-decoration: none;
+    align-self: center;
+}
+.tracker-analytics-link:hover { text-decoration: underline; }
+
+.modal-narrow .modal { max-width: 480px; }
+
+.form-group { margin-bottom: 16px; }
+.form-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+.form-group select,
+.form-group textarea,
+.form-group input[type="text"] {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+.form-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+/* ── Pipeline analytics ── */
+.funnel-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 16px 0;
+}
+.funnel-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.funnel-label {
+    width: 130px;
+    font-size: 13px;
+    font-weight: 500;
+}
+.funnel-bar {
+    flex: 1;
+    height: 28px;
+    background: var(--bg);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+}
+.funnel-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #6366f1);
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+}
+.funnel-row.empty .funnel-bar-fill {
+    background: var(--bg);
+    color: var(--text-muted);
+    width: 100%;
+}
+.funnel-conv {
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 60px;
+    text-align: right;
+}
+
+.reason-list { list-style: none; padding: 0; margin: 0; }
+.reason-list li {
+    display: flex;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.reason-list li:last-child { border-bottom: none; }
+.reason-bar {
+    flex: 1;
+    height: 20px;
+    background: var(--bg);
+    border-radius: 3px;
+    margin: 0 12px;
+    position: relative;
+}
+.reason-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+}
+.reason-name { width: 200px; font-size: 13px; }
+.reason-count { font-size: 13px; font-weight: 600; min-width: 30px; text-align: right; }
+
+.stuck-list { list-style: none; padding: 0; }
+.stuck-list li {
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    background: var(--warning-light);
+    border-left: 3px solid var(--warning);
+    border-radius: 4px;
+    font-size: 13px;
+}
+.stuck-days {
+    font-weight: 600;
+    color: #92400e;
+}
+
+/* Pipeline analytics page */
+.card-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+@media (max-width: 768px) {
+    .card-row { grid-template-columns: 1fr; }
+}
+.alert {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: #fef3c7;
+    border-left: 3px solid #d97706;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #92400e;
+}
+.text-muted { color: var(--text-muted); }

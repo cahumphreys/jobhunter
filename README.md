@@ -43,18 +43,27 @@ separately.
   Auto-propose new companies to probe nightly. Zero API cost.
 - **PWA dashboard** — mobile + desktop, offline-capable via service
   worker. mDNS on same WiFi, Tailscale from anywhere.
-- **Kanban application tracker**, **salary intelligence**, **weekly
-  report emails**, **Slack/email/Ntfy push digests** built in.
+- **Application tracker with reason capture** — kanban with 6 active
+  pipeline stages plus a collapsible Closed section. Drag a card to
+  Withdrawn/Rejected and a modal captures *why* (controlled-vocab
+  reasons like `comp_too_low`, `role_scope_mismatch`,
+  `after_application`). Patterns trigger alerts on the analytics page.
+- **Pipeline analytics** — funnel with conversion rates, withdraw /
+  reject reason breakdowns with auto-pattern detection ("3 of 5
+  withdrawals were comp_too_low — consider raising target tier"),
+  time-in-stage stats, stuck-role list.
+- **Salary intelligence**, **weekly report emails**, **Slack/email/Ntfy
+  push digests** built in.
 
 ## Screenshots
 
 | Dashboard | Jobs browser | Gap-fit breakdown |
 |---|---|---|
-| ![Dashboard](docs/screenshots/01-dashboard-home.png) | ![Jobs](docs/screenshots/02-jobs-browser-default.png) | ![Consulting filter](docs/screenshots/03-jobs-consulting-filter.png) |
+| ![Dashboard](docs/screenshots/01-dashboard-home.png) | ![Jobs](docs/screenshots/02-jobs-browser-default.png) | ![Gap-fit](docs/screenshots/04-gap-fit-breakdown-fpa-mismatch.png) |
 
-| Salary intel | Tracker | Companies |
+| Tracker | Pipeline analytics | Salary intel |
 |---|---|---|
-| ![Salary](docs/screenshots/08-salary-intelligence.png) | ![Tracker](docs/screenshots/07-application-tracker.png) | ![Companies](docs/screenshots/09-company-monitor.png) |
+| ![Tracker](docs/screenshots/07-application-tracker.png) | ![Pipeline](docs/screenshots/07b-pipeline-analytics.png) | ![Salary](docs/screenshots/08-salary-intelligence.png) |
 
 See [docs/screenshots/](docs/screenshots/) for the full set.
 

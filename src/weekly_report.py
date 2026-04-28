@@ -379,6 +379,9 @@ def generate_weekly_report(db: Database) -> str:
     except Exception as e:
         logger.debug(f"Discovery section skipped: {e}")
 
+    # ── Tracker section ──
+    tracker_html = _build_tracker_section(db)
+
     # ── Assemble Full Report ──
     html = f"""
     <html>
@@ -387,6 +390,7 @@ def generate_weekly_report(db: Database) -> str:
         <p style="color: #586069; margin-top: 0; font-size: 14px;">{date_from} &mdash; {date_to}</p>
 
         {metrics_html}
+        {tracker_html}
         {top_table}
         {daily_chart}
 
@@ -407,6 +411,82 @@ def generate_weekly_report(db: Database) -> str:
     """
 
     return html
+
+
+def _build_tracker_section(db: Database) -> str:
+    """Pipeline summary + closed-this-week + pattern alerts."""
+    from collections import Counter
+    from src.tracker_taxonomy import (
+        ACTIVE_STATUSES, STATUS_LABELS, WITHDREW_REASONS, REJECTED_REASONS,
+    )
+
+    groups = db.get_jobs_by_status()
+    pipeline_parts = []
+    for s in ACTIVE_STATUSES:
+        n = len(groups.get(s, []))
+        if n:
+            pipeline_parts.append(f"{n} {STATUS_LABELS[s].lower()}")
+    pipeline_line = ", ".join(pipeline_parts) if pipeline_parts else "no active applications"
+
+    recent = db.get_recent_status_changes(days=7)
+    by_status = Counter(r["status"] for r in recent)
+    closed_buckets = []
+    for s in ("withdrew", "rejected", "offer", "accepted"):
+        n = by_status.get(s, 0)
+        if n:
+            closed_buckets.append((s, n))
+
+    # Per-reason breakdown for the week
+    weekly_withdraw_reasons = Counter(
+        r["tracker_reason"] for r in recent
+        if r["status"] == "withdrew" and r.get("tracker_reason")
+    )
+    weekly_reject_reasons = Counter(
+        r["tracker_reason"] for r in recent
+        if r["status"] == "rejected" and r.get("tracker_reason")
+    )
+
+    closed_summary_parts = []
+    for s, n in closed_buckets:
+        if s == "withdrew" and weekly_withdraw_reasons:
+            top_codes = weekly_withdraw_reasons.most_common(2)
+            detail = ", ".join(WITHDREW_REASONS.get(c, c).lower() for c, _ in top_codes)
+            closed_summary_parts.append(f"{n} withdrew ({detail})")
+        elif s == "rejected" and weekly_reject_reasons:
+            top_codes = weekly_reject_reasons.most_common(2)
+            detail = ", ".join(REJECTED_REASONS.get(c, c).lower() for c, _ in top_codes)
+            closed_summary_parts.append(f"{n} rejected ({detail})")
+        else:
+            closed_summary_parts.append(f"{n} {s}")
+    closed_line = ", ".join(closed_summary_parts) if closed_summary_parts else "no movement"
+
+    # Pattern alert — last 5 withdrawals
+    last_5_withdrawals = [r for r in recent if r["status"] == "withdrew"][:5]
+    alert_html = ""
+    if len(last_5_withdrawals) >= 3:
+        codes = Counter(r["tracker_reason"] for r in last_5_withdrawals if r.get("tracker_reason"))
+        if codes:
+            top_code, top_n = codes.most_common(1)[0]
+            if top_n >= 3:
+                label = WITHDREW_REASONS.get(top_code, top_code)
+                hint = ""
+                if top_code == "comp_too_low":
+                    hint = " — consider raising target company tier or revisiting comp expectations."
+                elif top_code == "role_scope_mismatch":
+                    hint = " — consider tightening domain signals in profile.yaml."
+                alert_html = f"""
+                <div style="margin: 12px 0; padding: 10px 12px; background: #fef3c7; border-left: 3px solid #d97706; border-radius: 4px; font-size: 13px; color: #92400e;">
+                    <strong>Pattern alert:</strong> {top_n} of last {len(last_5_withdrawals)} withdrawals were "{_esc(label)}"{hint}
+                </div>"""
+
+    return f"""
+    <h3 style="color: #24292e; margin-top: 32px;">Pipeline status</h3>
+    <div style="margin: 12px 0; padding: 12px 16px; background: #f8f9fa; border-radius: 8px; font-size: 14px;">
+        <div><strong>Active pipeline:</strong> {_esc(pipeline_line)}</div>
+        <div style="margin-top: 6px;"><strong>Closed this week:</strong> {_esc(closed_line)}</div>
+    </div>
+    {alert_html}
+    """
 
 
 def _save_report(html: str, date_to: str) -> Path:

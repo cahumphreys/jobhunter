@@ -29,13 +29,20 @@
         <div class="filter-group">
             <label>Status</label>
             <select id="statusFilter" class="filter-select">
-                <option value="">All</option>
+                <option value="active" selected>Active pipeline only</option>
+                <option value="">All (incl. closed)</option>
+                <option value="closed">Closed only</option>
                 <option value="new">New</option>
                 <option value="saved">Saved</option>
                 <option value="applied">Applied</option>
+                <option value="screening">Screening</option>
                 <option value="interviewing">Interviewing</option>
-                <option value="offered">Offered</option>
+                <option value="offer">Offer</option>
+                <option value="accepted">Accepted</option>
+                <option value="withdrew">Withdrawn</option>
                 <option value="rejected">Rejected</option>
+                <option value="monitoring">Monitoring</option>
+                <option value="not_interested">Not interested</option>
                 <option value="skipped">Skipped</option>
                 <option value="expired">Expired</option>
             </select>
@@ -115,15 +122,22 @@
             <div class="mf-group">
                 <label>Status</label>
                 <select id="mStatusFilter" class="filter-select">
-                    <option value="">All</option>
+                    <option value="active" selected>Active pipeline only</option>
+                    <option value="">All (incl. closed)</option>
+                    <option value="closed">Closed only</option>
                     <option value="new">New</option>
                     <option value="saved">Saved</option>
                     <option value="applied">Applied</option>
+                    <option value="screening">Screening</option>
                     <option value="interviewing">Interviewing</option>
-                    <option value="offered">Offered</option>
+                    <option value="offer">Offer</option>
+                    <option value="accepted">Accepted</option>
+                    <option value="withdrew">Withdrawn</option>
                     <option value="rejected">Rejected</option>
+                    <option value="monitoring">Monitoring</option>
+                    <option value="not_interested">Not interested</option>
                     <option value="skipped">Skipped</option>
-                <option value="expired">Expired</option>
+                    <option value="expired">Expired</option>
                 </select>
             </div>
             <div class="mf-group">

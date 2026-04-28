@@ -488,7 +488,7 @@ function toggleMobileCardExpand(card, job) {
                 ? '<span class="btn btn-secondary btn-sm" style="opacity:0.5;cursor:default">\u26A0\uFE0F Posting no longer available</span>'
                 : '<a href="' + job.url + '" target="_blank" class="btn btn-primary btn-sm">Open Listing</a>') : '') +
             '<select class="status-select-inline" data-id="' + job.job_id + '" onchange="updateStatusInline(this)" onclick="event.stopPropagation()">' +
-                ['new','saved','applied','interviewing','offered','rejected','skipped'].map(function(s) {
+                ['new','saved','applied','screening','interviewing','offer','accepted','withdrew','rejected','monitoring','not_interested','skipped'].map(function(s) {
                     return '<option value="' + s + '" ' + (s === (job.status || 'new') ? 'selected' : '') + '>' + s + '</option>';
                 }).join('') +
             '</select>' +
@@ -578,6 +578,46 @@ function combinedScore(rankScore, fitScore) {
     var r = rankScore || 0;
     var f = fitScore || 0;
     return Math.round(r * 0.6 + f * 0.4);
+}
+
+const _STATUS_LABELS = {
+    saved: 'Saved', applied: 'Applied', screening: 'Screening',
+    interviewing: 'Interviewing', offer: 'Offer', offered: 'Offer',
+    accepted: 'Accepted', withdrew: 'Withdrawn', rejected: 'Rejected',
+    monitoring: 'Monitoring', not_interested: 'Not interested',
+    new: 'New', expired: 'Expired', skipped: 'Skipped',
+};
+const _REASON_LABELS_WITHDREW = {
+    comp_too_low: 'Comp too low', location_mismatch: 'Location mismatch',
+    culture_concern: 'Culture concern', better_offer: 'Better offer',
+    role_scope_mismatch: 'Role scope mismatch', timing: 'Timing',
+    ethics: 'Ethics', other: 'Other',
+};
+const _REASON_LABELS_REJECTED = {
+    no_response: 'No response', after_application: 'After application',
+    after_screen: 'After screen', after_interview: 'After interview',
+    role_paused: 'Role paused', internal_hire: 'Internal hire', other: 'Other',
+};
+
+function trackerHistoryHtml(job) {
+    if (!job.status_updated_date && !job.tracker_reason && !job.tracker_notes) return '';
+    const parts = [];
+    const statusLabel = _STATUS_LABELS[(job.status || '').toLowerCase()] || job.status || '—';
+    let line = statusLabel;
+    if (job.tracker_reason) {
+        const vocab = job.status === 'withdrew' ? _REASON_LABELS_WITHDREW
+                    : job.status === 'rejected' ? _REASON_LABELS_REJECTED : {};
+        const r = vocab[job.tracker_reason] || job.tracker_reason;
+        line += ' · ' + r;
+    }
+    if (job.status_updated_date) {
+        line += ' · Updated ' + job.status_updated_date.slice(0, 10);
+    }
+    parts.push(`<div class="detail-row"><span class="detail-label">Tracker history</span><span class="detail-value">${esc(line)}</span></div>`);
+    if (job.tracker_notes) {
+        parts.push(`<div class="detail-row"><span class="detail-label">Notes</span><span class="detail-value" style="white-space:pre-wrap">${esc(job.tracker_notes)}</span></div>`);
+    }
+    return parts.join('');
 }
 
 function gapFitDetailHtml(gapFitData) {
@@ -830,7 +870,7 @@ function renderJobs(jobs) {
                     ? `<span class="apply-btn" style="opacity:0.4;text-decoration:line-through;cursor:default">Removed</span>`
                     : `<a href="${j.url}" target="_blank" class="apply-btn">Open</a>`) : '—'}
                 <select class="status-select-inline" data-id="${j.job_id}" onchange="updateStatusInline(this)">
-                    ${['new','saved','applied','interviewing','offered','rejected','skipped'].map(s =>
+                    ${['new','saved','applied','screening','interviewing','offer','accepted','withdrew','rejected','monitoring','not_interested','skipped'].map(s =>
                         `<option value="${s}" ${s === j.status ? 'selected' : ''}>${s}</option>`
                     ).join('')}
                 </select>
@@ -882,25 +922,60 @@ function goPage(p) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function updateStatusInline(sel) {
+// Reason vocabularies — populated lazily from /api/tracker/taxonomy
+let _trackerTaxonomy = null;
+async function _ensureTaxonomy() {
+    if (_trackerTaxonomy) return _trackerTaxonomy;
+    const r = await fetch('/api/tracker/taxonomy');
+    _trackerTaxonomy = await r.json();
+    return _trackerTaxonomy;
+}
+
+const REASON_REQUIRED_STATUSES = new Set(['withdrew', 'rejected']);
+
+async function _promptForReason(status) {
+    const tax = await _ensureTaxonomy();
+    const vocab = (tax.reasons || {})[status] || {};
+    const codes = Object.keys(vocab);
+    if (codes.length === 0) return { ok: true };
+    const promptMsg = `Why ${status === 'withdrew' ? 'are you withdrawing' : 'was this rejected'}?\n\n` +
+        codes.map((k, i) => `${i + 1}. ${vocab[k]}`).join('\n') +
+        `\n\nEnter number (1-${codes.length}):`;
+    const choice = window.prompt(promptMsg);
+    if (!choice) return { ok: false };
+    const idx = parseInt(choice, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= codes.length) {
+        alert('Invalid choice — status not changed');
+        return { ok: false };
+    }
+    const notes = window.prompt('Notes (optional, press Enter to skip):') || '';
+    return { ok: true, reason: codes[idx], notes };
+}
+
+async function updateStatusInline(sel) {
     const jobId = sel.dataset.id;
     const status = sel.value;
     if (status === 'new') return; // Can't set back to new via API
-    fetch(`/jobs/${jobId}/status`, {
+    let body = { status };
+    if (REASON_REQUIRED_STATUSES.has(status)) {
+        const r = await _promptForReason(status);
+        if (!r.ok) { sel.value = sel.dataset.prev || 'new'; return; }
+        body.reason = r.reason;
+        body.notes = r.notes;
+    }
+    const resp = await fetch(`/jobs/${jobId}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status })
-    }).then(r => {
-        if (!r.ok) { sel.value = sel.dataset.prev || 'new'; return; }
-        sel.dataset.prev = status;
-        // Update the status badge in the same row
-        const row = sel.closest('tr');
-        const badge = row.querySelector('.status-badge');
-        if (badge) {
-            badge.className = 'status-badge status-' + status;
-            badge.textContent = status;
-        }
+        body: JSON.stringify(body),
     });
+    if (!resp.ok) { sel.value = sel.dataset.prev || 'new'; return; }
+    sel.dataset.prev = status;
+    const row = sel.closest('tr');
+    const badge = row && row.querySelector('.status-badge');
+    if (badge) {
+        badge.className = 'status-badge status-' + status;
+        badge.textContent = status;
+    }
 }
 
 /* ── Modal ── */
@@ -979,12 +1054,13 @@ function openJobDetail(jobId) {
                     <span class="detail-label">Status</span>
                     <span class="detail-value">
                         <select class="status-select" onchange="updateStatusFromModal('${job.job_id}', this.value)">
-                            ${['new','saved','applied','interviewing','offered','rejected','skipped'].map(s =>
+                            ${['new','saved','applied','screening','interviewing','offer','accepted','withdrew','rejected','monitoring','not_interested','skipped'].map(s =>
                                 `<option value="${s}" ${s === (job.status || 'new') ? 'selected' : ''}>${s}</option>`
                             ).join('')}
                         </select>
                     </span>
                 </div>
+                ${trackerHistoryHtml(job)}
                 ${job.url ? `<div class="detail-row"><span class="detail-label">Link</span><span class="detail-value">${
                     job.status === 'expired' && job.expired_reason && job.expired_reason.indexOf('posting') >= 0
                         ? '<span style="color:var(--danger)">\u26A0\uFE0F Posting no longer available</span>'
@@ -1070,13 +1146,26 @@ function openCompanyDetail(companyName) {
         });
 }
 
-function updateStatusFromModal(jobId, status) {
+async function updateStatusFromModal(jobId, status) {
     if (status === 'new') return;
-    fetch(`/jobs/${jobId}/status`, {
+    let body = { status };
+    if (REASON_REQUIRED_STATUSES.has(status)) {
+        const r = await _promptForReason(status);
+        if (!r.ok) return;
+        body.reason = r.reason;
+        body.notes = r.notes;
+    }
+    const resp = await fetch(`/jobs/${jobId}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status })
+        body: JSON.stringify(body),
     });
+    if (resp.ok) {
+        // Refresh modal so the status-history line updates
+        openJobDetail(jobId);
+    } else {
+        alert('Failed to update status');
+    }
 }
 
 /* ── Kanban Drag & Drop ── */

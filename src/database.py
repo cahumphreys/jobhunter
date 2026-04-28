@@ -172,6 +172,18 @@ class Database:
             except sqlite3.OperationalError:
                 pass  # column already exists
 
+        # Migrate: add tracker reason / notes / timestamp columns
+        for col_name, col_type in [
+            ("tracker_reason", "TEXT"),
+            ("tracker_notes", "TEXT"),
+            ("status_updated_date", "TEXT"),
+        ]:
+            try:
+                cur.execute(f"ALTER TABLE jobs ADD COLUMN {col_name} {col_type}")
+                self.conn.commit()
+            except sqlite3.OperationalError:
+                pass  # column already exists
+
         # Search monitoring table for company-targeted SerpAPI rotation
         cur.executescript("""
             CREATE TABLE IF NOT EXISTS search_monitor (
@@ -860,42 +872,207 @@ class Database:
             })
         return results
 
-    def update_job_status(self, job_id: str, status: str) -> dict | None:
-        """Update a job's application status. Returns updated job dict or None."""
-        valid = {"saved", "applied", "interviewing", "offered", "rejected", "skipped", "expired"}
-        if status not in valid:
+    def update_job_status(
+        self,
+        job_id: str,
+        status: str,
+        reason: str | None = None,
+        notes: str | None = None,
+    ) -> dict | None:
+        """Update a job's application status, with optional reason + notes.
+
+        Returns the updated job dict, or None if the (status, reason)
+        pair is invalid or the job doesn't exist.
+        """
+        from src.tracker_taxonomy import (
+            is_valid_status, is_valid_reason, normalize_status,
+        )
+
+        norm_status = normalize_status(status)
+        if not is_valid_status(norm_status):
             return None
+        # Reason is optional for non-closed statuses; required for some closed ones.
+        # Validate only if the caller supplied one (UI may send empty string).
+        if reason and not is_valid_reason(norm_status, reason):
+            return None
+
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         cur = self.conn.cursor()
-        cur.execute("UPDATE jobs SET status = ? WHERE job_id = ?", (status, job_id))
+        cur.execute(
+            """UPDATE jobs SET
+                status = ?,
+                tracker_reason = ?,
+                tracker_notes = COALESCE(?, tracker_notes),
+                status_updated_date = ?
+               WHERE job_id = ?""",
+            (norm_status, reason or None, notes, now, job_id),
+        )
         self.conn.commit()
         row = cur.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
     def get_jobs_by_status(self) -> dict[str, list[dict]]:
-        """Return jobs grouped by application status for the kanban board."""
+        """Return jobs grouped by application status for the kanban board.
+
+        Includes every status the kanban renders (active + closed + passive).
+        Backward-compatibly maps the legacy "offered" status into "offer".
+        """
+        from src.tracker_taxonomy import (
+            ACTIVE_STATUSES, CLOSED_USER_STATUSES, CLOSED_COMPANY_STATUSES,
+            PASSIVE_STATUSES,
+        )
+
         cur = self.conn.cursor()
-        seven_days_ago = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
-        result = {}
-        for status in ("saved", "applied", "interviewing", "offered", "rejected"):
-            rows = cur.execute(
-                """SELECT job_id, title, company, score, location, url,
-                          first_seen_date, last_seen_date, salary_min, salary_max, status,
-                          deadline_date
-                   FROM jobs WHERE status = ?
-                   ORDER BY score DESC""",
-                (status,),
-            ).fetchall()
-            jobs = []
-            for r in rows:
-                d = dict(r)
-                # Flag jobs that may have been removed (not seen in 7+ days or deadline passed)
-                today = self._today()
-                stale = d.get("last_seen_date") and d["last_seen_date"] < seven_days_ago
-                dl_passed = d.get("deadline_date") and d["deadline_date"] < today
-                d["may_be_expired"] = stale or dl_passed
-                jobs.append(d)
-            result[status] = jobs
+        seven_days_ago = (
+            datetime.now(timezone.utc) - timedelta(days=7)
+        ).strftime("%Y-%m-%d")
+        today = self._today()
+
+        kanban_statuses = (
+            list(ACTIVE_STATUSES)
+            + list(CLOSED_USER_STATUSES)
+            + list(CLOSED_COMPANY_STATUSES)
+            + list(PASSIVE_STATUSES)
+        )
+        result: dict[str, list[dict]] = {s: [] for s in kanban_statuses}
+
+        # Pull every row whose status matches any kanban column. Treat the
+        # legacy "offered" string as "offer" so old data still surfaces.
+        rows = cur.execute(
+            """SELECT job_id, title, company, score, location, url,
+                      first_seen_date, last_seen_date, salary_min, salary_max,
+                      status, tracker_reason, tracker_notes, status_updated_date,
+                      deadline_date
+               FROM jobs
+               WHERE status IS NOT NULL
+                 AND status NOT IN ('new', 'expired', 'skipped')
+               ORDER BY COALESCE(score, 0) DESC"""
+        ).fetchall()
+
+        for r in rows:
+            d = dict(r)
+            s = (d.get("status") or "").strip().lower()
+            if s == "offered":
+                s = "offer"
+            if s not in result:
+                continue
+            stale = d.get("last_seen_date") and d["last_seen_date"] < seven_days_ago
+            dl_passed = d.get("deadline_date") and d["deadline_date"] < today
+            d["may_be_expired"] = bool(stale or dl_passed)
+            result[s].append(d)
         return result
+
+    def get_pipeline_analytics(self) -> dict:
+        """Return funnel counts, reason breakdowns, and time-in-stage stats.
+
+        Used by /analytics/pipeline. All counts include only rows that
+        have ever been touched by the user (status not in system bucket).
+        """
+        from src.tracker_taxonomy import (
+            ACTIVE_STATUSES, CLOSED_USER_STATUSES, CLOSED_COMPANY_STATUSES,
+            STATUS_REASONS,
+        )
+        cur = self.conn.cursor()
+
+        def _norm(s):
+            return "offer" if (s or "").lower() == "offered" else (s or "").lower()
+
+        # Funnel — count jobs currently in each active stage. We treat
+        # "offer" and "accepted" as the right edge.
+        funnel = {s: 0 for s in ACTIVE_STATUSES}
+        rows = cur.execute(
+            "SELECT status, COUNT(*) n FROM jobs "
+            "WHERE status IS NOT NULL "
+            "GROUP BY status"
+        ).fetchall()
+        for r in rows:
+            s = _norm(r["status"])
+            if s in funnel:
+                funnel[s] = r["n"]
+
+        # Reason breakdowns
+        def _reasons(status_key):
+            vocab = STATUS_REASONS.get(status_key, {})
+            counts = {k: 0 for k in vocab}
+            res = cur.execute(
+                "SELECT tracker_reason, COUNT(*) n FROM jobs "
+                "WHERE status = ? AND tracker_reason IS NOT NULL "
+                "GROUP BY tracker_reason ORDER BY n DESC",
+                (status_key,),
+            ).fetchall()
+            other = 0
+            for r in res:
+                k = r["tracker_reason"]
+                if k in counts:
+                    counts[k] = r["n"]
+                else:
+                    other += r["n"]
+            if other:
+                counts["other"] = counts.get("other", 0) + other
+            # Drop zeros for chart cleanliness
+            return [{"code": k, "label": vocab.get(k, k.replace("_", " ").title()), "count": v}
+                    for k, v in counts.items() if v > 0]
+
+        withdraw_reasons = _reasons("withdrew")
+        rejection_reasons = _reasons("rejected")
+
+        # Time-in-stage — for jobs currently in active states, days since
+        # status_updated_date (or first_seen_date as a fallback).
+        stale_threshold_days = 30
+        time_rows = cur.execute(
+            """SELECT job_id, title, company, status, status_updated_date, first_seen_date,
+                      CAST(julianday('now') - julianday(
+                          COALESCE(status_updated_date, first_seen_date)
+                      ) AS INTEGER) AS days_in_stage
+               FROM jobs
+               WHERE status IN ('screening','interviewing','offer')
+               ORDER BY days_in_stage DESC"""
+        ).fetchall()
+        stuck = [
+            {"job_id": r["job_id"], "title": r["title"], "company": r["company"],
+             "status": _norm(r["status"]), "days": r["days_in_stage"]}
+            for r in time_rows
+            if r["days_in_stage"] is not None and r["days_in_stage"] >= stale_threshold_days
+        ]
+
+        # Avg days per active stage
+        avg_rows = cur.execute(
+            """SELECT status,
+                      AVG(julianday('now') - julianday(
+                          COALESCE(status_updated_date, first_seen_date)
+                      )) AS avg_days,
+                      COUNT(*) AS n
+               FROM jobs
+               WHERE status IN ('saved','applied','screening','interviewing','offer')
+               GROUP BY status"""
+        ).fetchall()
+        avg_days = {_norm(r["status"]): {"avg_days": round(r["avg_days"] or 0, 1), "n": r["n"]}
+                    for r in avg_rows}
+
+        return {
+            "funnel": funnel,
+            "withdraw_reasons": withdraw_reasons,
+            "rejection_reasons": rejection_reasons,
+            "stuck_jobs": stuck,
+            "stuck_threshold_days": stale_threshold_days,
+            "avg_days_in_stage": avg_days,
+        }
+
+    def get_recent_status_changes(self, days: int = 7) -> list[dict]:
+        """Return jobs whose status changed in the last N days, for the
+        weekly digest's tracker section."""
+        cur = self.conn.cursor()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+        rows = cur.execute(
+            """SELECT job_id, title, company, status, tracker_reason,
+                      tracker_notes, status_updated_date, score
+               FROM jobs
+               WHERE status_updated_date IS NOT NULL
+                 AND substr(status_updated_date, 1, 10) >= ?
+               ORDER BY status_updated_date DESC""",
+            (cutoff,),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     def get_dashboard_stats(self, min_score: int = 60) -> dict:
         """Return comprehensive stats for the web dashboard.
@@ -1049,11 +1226,27 @@ class Database:
             where.append("source = ?")
             params.append(filters["source"])
         if filters.get("status"):
-            if filters["status"] == "new":
+            s = filters["status"]
+            if s == "new":
                 where.append("status IS NULL")
+            elif s == "active":
+                # Active pipeline = saved/applied/screening/interviewing/offer/accepted/new
+                # (closed states + expired/skipped are hidden)
+                where.append(
+                    "(status IS NULL OR status IN ('saved','applied','screening',"
+                    "'interviewing','offer','offered','accepted'))"
+                )
+            elif s == "closed":
+                where.append(
+                    "status IN ('withdrew','rejected','monitoring',"
+                    "'not_interested','skipped','expired')"
+                )
+            elif s == "offer":
+                # accept legacy 'offered' too
+                where.append("status IN ('offer','offered')")
             else:
                 where.append("status = ?")
-                params.append(filters["status"])
+                params.append(s)
         if filters.get("search"):
             where.append("(title LIKE ? OR company LIKE ? OR description LIKE ?)")
             term = f"%{filters['search']}%"
@@ -1166,7 +1359,8 @@ class Database:
                        alt_urls, found_on_sources,
                        gap_fit_score, gap_fit_data,
                        scope_type, scope_confidence,
-                       expired_reason, last_validated_date, validation_status
+                       expired_reason, last_validated_date, validation_status,
+                       tracker_reason, tracker_notes, status_updated_date
                 FROM jobs WHERE {where_clause}
                 ORDER BY {order_clause}
                 LIMIT ? OFFSET ?""",
