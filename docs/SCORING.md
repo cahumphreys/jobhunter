@@ -126,6 +126,24 @@ as sourcing.
   before applying the penalty, so strong side-signals (systems, years,
   industry) can't mask the mismatch.
 
+### Worked example: AP Manager vs FP&A Manager
+
+Both titles share "Finance" surface keywords and similar seniority. The
+example profile (`config/profile.example.yaml`) treats AP as deepest
+domain (Tier 1) and FP&A as Tier 4 explicit gap. A live trace:
+
+| Role | Tier 1 hits | Sub-specialty | Fit | Label |
+|---|---|---|---:|---|
+| Accounts Payable Manager | AP, P2P, three-way match, vendor onboarding | — | **100** | Strong fit |
+| FP&A Manager | — | T4 FP&A primary (−20) | **52** | Reach |
+
+**48-point separation on a single sub-specialty signal.** The
+classifier doesn't care that they share "Manager" or "Finance" — the
+sub-specialty branch reads the description, finds FP&A signals
+(financial modeling, three-statement model, variance analysis,
+forecasting), pre-caps the raw fit at 80, then applies the −20 penalty.
+The output is honest: a role you'd *want* but aren't qualified for.
+
 ## Scoring labels
 
 ```

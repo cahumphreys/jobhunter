@@ -104,7 +104,7 @@ Full module breakdown in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
 # Python 3.10+ required
-git clone https://github.com/{your_username}/jobhunter.git
+git clone https://github.com/cahumphreys/jobhunter.git
 cd jobhunter
 
 python -m venv .venv && source .venv/bin/activate

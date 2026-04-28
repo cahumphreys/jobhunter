@@ -98,9 +98,18 @@ strategy_map = {
 }
 ```
 
-## Tracked companies
+## Tracked companies — what scale to expect
 
-After a few weeks of running with the default configs, the average user
-will end up tracking ~200 companies across the 13 scrapeable platforms
-plus another ~50 via SerpAPI site-scoped queries. That's enough to
-match 8-15k open roles per fetch.
+The original author's working tree, after ~4 months of running daily
+with the discovery loop turned on, tracks **350 companies**: ~250 via
+scrapeable ATS adapters (Greenhouse, Ashby, Lever, etc.) and ~100 via
+SerpAPI site-scoped queries against Workday, iCIMS, and custom careers
+sites. That's enough to match 8-15k open roles per fetch.
+
+Most of those 350 entries got there through targeted manual probing
+(running `detect_platform()` on a candidate name and adding the hit to
+the YAML) rather than the auto-add path. The auto-add path is
+conservative by design — it only flips `added_to_config = 1` when the
+proposed company has at least one open role at score ≥ threshold and
+isn't on the inactive shelf. The right model: **discovery surfaces
+candidates, you decide which ones to keep.**
