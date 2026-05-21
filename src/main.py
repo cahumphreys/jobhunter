@@ -35,7 +35,7 @@ from src.database import Database
 from src.dedup import deduplicate_jobs
 from src.matcher import extract_deadlines, extract_salaries, filter_jobs, init_semantic, score_jobs
 from src.models import Job
-from src.notifiers import gmail_notifier, macos_notifier, push_notifier, slack_notifier
+from src.notifiers import gmail_notifier, macos_notifier, push_notifier
 from src.pipeline_timer import PipelineTimer
 from src.link_validator import validate_job_links
 from src.weekly_report import send_weekly_report
@@ -206,7 +206,6 @@ def run_daily(profile: dict, sources: list[str] | None = None, dry_run: bool = F
             with Database() as db:
                 stats = db.get_stats()
                 gmail_notifier.send_digest([], stats)
-                slack_notifier.send_digest([], stats)
                 macos_notifier.send_digest([], stats)
                 push_notifier.send_digest([], stats)
         logger.info(timer.format())
@@ -231,7 +230,7 @@ def run_daily(profile: dict, sources: list[str] | None = None, dry_run: bool = F
 
         # ── Phase 3: Dedup (only on 60+ scored jobs) ──
         timer.start("Deduplication (60+ only)")
-        dedup_candidates = [job for job, score in filtered if score >= 60]
+        dedup_candidates = [job for job, score in filtered if score >= 70]
         _, merge_info, dupes_removed = deduplicate_jobs(dedup_candidates)
 
         # Remove duplicates from filtered list
@@ -275,7 +274,7 @@ def run_daily(profile: dict, sources: list[str] | None = None, dry_run: bool = F
         timer.start("Link validation")
         link_results = {"removed": [], "total_checked": 0, "active": 0, "errors": 0}
         try:
-            link_results = validate_job_links(db, min_score=60)
+            link_results = validate_job_links(db, min_score=70)
             dead_count = len(link_results["removed"])
             if dead_count > 0:
                 logger.warning(
@@ -322,15 +321,33 @@ def run_daily(profile: dict, sources: list[str] | None = None, dry_run: bool = F
         else:
             timer.start("Notifications")
             stats = db.get_stats()
-            if new_jobs or deadline_alerts:
-                gmail_notifier.send_digest(new_jobs, stats, company_intel=company_intel, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
-                slack_notifier.send_digest(new_jobs, stats, company_intel=company_intel, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
-                macos_notifier.send_digest(new_jobs, stats, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
-                push_notifier.send_digest(new_jobs, stats, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
-                if new_jobs:
-                    db.mark_sent([job.job_id for job, _ in new_jobs])
+
+            # Passive-monitoring mode: only notify on Top Target hits
+            # (rank ≥ 80 AND gap-fit ≥ 80). See docs/MODE_CHANGE_2026-MAY.md.
+            search_mode = (profile.get("career") or {}).get("search_mode", "active")
+            digest_jobs = new_jobs
+            if search_mode == "passive_monitoring":
+                tt_jobs = []
+                for job, score in new_jobs:
+                    if score < 80:
+                        continue
+                    gf = (gap_fits.get(job.job_id) or {}).get("gap_fit_score") or 0
+                    if gf >= 80:
+                        tt_jobs.append((job, score))
+                logger.info(
+                    f"Passive-monitoring filter: {len(tt_jobs)}/{len(new_jobs)} Top Target jobs "
+                    f"(rank≥80 AND fit≥80)"
+                )
+                digest_jobs = tt_jobs
+
+            if digest_jobs or deadline_alerts:
+                gmail_notifier.send_digest(digest_jobs, stats, company_intel=company_intel, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
+                macos_notifier.send_digest(digest_jobs, stats, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
+                push_notifier.send_digest(digest_jobs, stats, deadline_alerts=deadline_alerts, gap_fits=gap_fits)
+                if digest_jobs:
+                    db.mark_sent([job.job_id for job, _ in digest_jobs])
             else:
-                logger.info("No new jobs or deadline alerts to notify about")
+                logger.info("No notification-worthy jobs or deadline alerts")
             timer.stop()
 
             timer.start("Cleanup")
@@ -423,10 +440,9 @@ def run_test():
     }
 
     gmail_notifier.send_digest(fake_jobs, fake_stats)
-    slack_notifier.send_digest(fake_jobs, fake_stats)
     macos_notifier.send_digest(fake_jobs, fake_stats)
     push_notifier.send_digest(fake_jobs, fake_stats)
-    logger.info("Test notifications sent (check inbox, Slack, macOS banners, and phone)")
+    logger.info("Test notifications sent (check inbox, macOS banners, and phone)")
 
 
 def run_stats():

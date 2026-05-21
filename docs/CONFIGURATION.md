@@ -40,9 +40,6 @@ SERPAPI_MONTHLY_BUDGET=100             # query cap across all providers
 GMAIL_ADDRESS=your_email@gmail.com
 GMAIL_APP_PASSWORD=your_16_char_app_password
 
-# Slack digest (optional)
-SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
-
 # Mobile push (optional — https://ntfy.sh is free, self-hostable)
 NTFY_TOPIC=your_unique_topic_name
 

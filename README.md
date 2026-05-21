@@ -52,8 +52,8 @@ separately.
   reject reason breakdowns with auto-pattern detection ("3 of 5
   withdrawals were comp_too_low — consider raising target tier"),
   time-in-stage stats, stuck-role list.
-- **Salary intelligence**, **weekly report emails**, **Slack/email/Ntfy
-  push digests** built in.
+- **Salary intelligence**, **weekly report emails**, **Ntfy push
+  digests**, native macOS notifications built in.
 
 ## Screenshots
 

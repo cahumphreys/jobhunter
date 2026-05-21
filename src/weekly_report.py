@@ -1,8 +1,8 @@
 """
-Weekly summary report — HTML generation, email, and Slack notification.
+Weekly summary report — HTML generation and email.
 
 Generates a comprehensive HTML report from the last 7 days of job data,
-sends it via Gmail, posts a summary to Slack, and saves a local copy.
+sends it via Gmail, and saves a local copy.
 """
 
 import json
@@ -531,68 +531,6 @@ def _send_email(html: str, date_from: str, date_to: str):
                 logger.error(f"Weekly report email failed after retry: {e}")
 
 
-def _send_slack_summary(data: dict):
-    """Post a short weekly summary to Slack."""
-    webhook_url = os.getenv("SLACK_WEBHOOK_URL")
-    if not webhook_url or "XXX/YYY/ZZZ" in webhook_url:
-        logger.warning("SLACK_WEBHOOK_URL not configured — skipping weekly Slack summary")
-        return
-
-    top_jobs_text = ""
-    for job in data["top_jobs"][:5]:
-        sal = _fmt_salary(job.get("salary_min"), job.get("salary_max"))
-        sal_part = f"  |  {sal}" if sal != "Not listed" else ""
-        link = f"<{job['url']}|Apply>" if job.get("url") else ""
-        top_jobs_text += f"\n*{job['title']}* at *{job['company']}* — {job['score']}/100{sal_part}  {link}"
-
-    blocks = [
-        {
-            "type": "header",
-            "text": {"type": "plain_text", "text": f"\U0001f4ca JobHunter Weekly Report — {data['date_from']} to {data['date_to']}"}
-        },
-        {
-            "type": "section",
-            "text": {"type": "mrkdwn", "text": (
-                f"*{data['total_new']}* new jobs  |  "
-                f"Avg score: *{data['avg_score']}*  |  "
-                f"Top score: *{data['top_score']}*  |  "
-                f"Salary >$150K: *{data['high_salary_count']}*"
-            )}
-        },
-        {"type": "divider"},
-        {
-            "type": "section",
-            "text": {"type": "mrkdwn", "text": f"*Top Matches:*{top_jobs_text}"}
-        },
-        {"type": "divider"},
-        {
-            "type": "context",
-            "elements": [{"type": "mrkdwn", "text": (
-                f"Sources: {' | '.join(f'{s}: {c}' for s, c in data['by_source'].items())}"
-            )}]
-        },
-    ]
-
-    payload = {"blocks": blocks}
-    for attempt in range(2):
-        try:
-            resp = requests.post(
-                webhook_url,
-                data=json.dumps(payload),
-                headers={"Content-Type": "application/json"},
-                timeout=10,
-            )
-            resp.raise_for_status()
-            logger.info("Weekly Slack summary sent")
-            return
-        except (requests.ConnectionError, requests.Timeout, OSError) as e:
-            if attempt == 0:
-                logger.warning(f"Weekly Slack send failed, retrying: {e}")
-                time.sleep(5)
-            else:
-                logger.error(f"Weekly Slack send failed after retry: {e}")
-
-
 def send_weekly_report(db: Database):
     """Generate and distribute the weekly report, including company discovery."""
     logger.info("Generating weekly report...")
@@ -614,9 +552,8 @@ def send_weekly_report(db: Database):
     # Save local copy
     _save_report(html, data["date_to"])
 
-    # Send via email and Slack
+    # Send via email
     _send_email(html, data["date_from"], data["date_to"])
-    _send_slack_summary(data)
 
     logger.info(
         f"Weekly report complete: {data['total_new']} jobs, "

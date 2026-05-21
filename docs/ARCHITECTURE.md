@@ -79,8 +79,7 @@ src/
 │   └── … (14 more)
 ├── notifiers/                   # Output channels
 │   ├── gmail_notifier.py        # Daily/weekly email digest
-│   ├── slack_notifier.py
-│   ├── push_notifier.py         # Ntfy
+│   ├── push_notifier.py         # Ntfy (free, self-hostable mobile push)
 │   └── macos_notifier.py        # Desktop notifications
 ├── dashboard/
 │   ├── app.py                   # Flask routes
